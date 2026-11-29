@@ -16,3 +16,13 @@ extend-exclude = ["data", "dashboard"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.coverage.run]
+branch = true
+source = ["fleetsim"]
+
+[tool.coverage.report]
+# 81.3 % on 29 Nov 2026. The floor is the multiple of 5 at least one point below,
+# so that a small difference between Linux and Windows runs cannot fail it.
+# Raise it when tests are added; never lower it.
+fail_under = 80

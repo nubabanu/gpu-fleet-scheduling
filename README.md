@@ -4,24 +4,25 @@
 
 **Does it pay for a scheduler to know the GPU type?** On a fleet that mixes old and new GPUs, how much faster do jobs finish when the scheduler knows which job runs best on which GPU type, compared with a scheduler that places jobs blind to the type?
 
-It pays a lot. Replaying Alibaba's 6,742-GPU production trace, sending each job to its fastest free GPU type cuts the mean job completion time by 53 % (95 % CI 52 to 54 %) against a type-blind scheduler, from 83.3 to 39.3 minutes, lower in 10 of 10 paired seeds. Almost none of it comes from shorter queues: at the trace's own load the mean wait is under one second either way. The per-type speeds are assumed from published benchmarks; with every speed gap halved the gain is still 30.5 %. The numbers are in [`results/main.json`](results/main.json) and [`results/sensitivity.json`](results/sensitivity.json), and CI checks on every push that the tables below match them.
+With benchmark speeds, it pays a lot. Replaying Alibaba's 6,742-GPU production trace, sending each job to its fastest free GPU type cuts the mean job completion time by 53 % (95 % CI 52 to 54 %) against a type-blind scheduler, from 83.3 to 39.3 minutes, lower in 10 of 10 paired seeds. Almost none of it comes from shorter queues: at the trace's own load the mean wait is under one second either way. The per-type speeds are assumed from published benchmarks; with every speed gap halved the gain is still 30.5 %. Tested against the trace itself, those gaps do not show up: a repeated job took about as long on an old GPU as on a new one (see [Calibration](#calibration-does-the-trace-show-the-assumed-speeds)). So the 53 % is what type-aware placement gives jobs bound by GPU speed, not what this trace's jobs got. The numbers are in [`results/main.json`](results/main.json) and [`results/sensitivity.json`](results/sensitivity.json), and CI checks on every push that the tables below match them.
 
-To reproduce: `pip install -r requirements-dev.txt`, then `python scripts/download_trace.py`, `python -m fleetsim.trace`, `python -m fleetsim.validate`, `python -m fleetsim.experiments` and `python scripts/make_tables.py` (a 150 MB download; the 520 runs take 11 minutes with 12 workers). Details under [Run it](#run-it).
+To reproduce: `pip install -r requirements-dev.txt`, then `python scripts/download_trace.py`, `python -m fleetsim.trace`, `python -m fleetsim.validate`, `python -m fleetsim.experiments`, `python -m fleetsim.calibrate` and `python scripts/make_tables.py` (a 150 MB download; the 520 runs take 11 minutes with 12 workers). Details under [Run it](#run-it).
 
 This repository answers that with a small discrete-event simulator. It replays a real production GPU cluster: the Alibaba PAI trace from 2020, with 6,742 GPUs of five types and about 720,000 GPU jobs over two months. Before any policy is compared, the simulator is checked against exact results from queueing theory.
 
 ## The answer
 
 <!-- table:headline -->
-- **On the trace's own fleet and load, knowing the GPU type pays a lot.** A scheduler that sends each job to its fastest free GPU type (`aware-greedy`) cuts the mean job completion time by **53% (95% CI 52 to 54%)** against a type-blind scheduler (`blind-backfill`): from 83.3 to 39.3 minutes, lower in 10 of 10 paired seeds. The p95 completion time falls by 52% (95% CI 50 to 53%).
+- **With the benchmark speeds, on the trace's own fleet and load, knowing the GPU type pays a lot.** A scheduler that sends each job to its fastest free GPU type (`aware-greedy`) cuts the mean job completion time by **53% (95% CI 52 to 54%)** against a type-blind scheduler (`blind-backfill`): from 83.3 to 39.3 minutes, lower in 10 of 10 paired seeds. The p95 completion time falls by 52% (95% CI 50 to 53%).
 - **Most of it needs only a ranking of the types.** Always trying the type that is fastest on average first (`rank-greedy`) gives 40% (95% CI 39 to 40%). Knowing each job's own speeds cuts another 22% (95% CI 21 to 23%) off `rank-greedy`.
 - **On a busy fleet, placing greedily is not enough.** With 30% of the GPUs, where jobs wait 48.6 minutes on average under `blind-backfill`, `aware-greedy` gains only 15% (95% CI 8 to 22%). Waiting for a busy fast GPU when that finishes the job sooner (`aware-wait`) gains 35% (95% CI 33 to 38%).
+- **The trace's own run times do not show those speed gaps.** Fitted to repeated jobs that ran on two GPU types, the gaps come out at the power gamma = +0.00 (95% CI -0.03 to +0.02) for runs of one task over 30 minutes; 1 would be the full benchmark gap, 0 no gap at all (see [Calibration](#calibration-does-the-trace-show-the-assumed-speeds)).
 <!-- /table:headline -->
 
 Two facts carry these numbers:
 
 1. **At the trace's own load, almost nothing waits.** The mean queueing delay is under one second for every policy. So the gain is not shorter queues. A type-blind scheduler keeps the old GPUs half full (56% of MISC and T4 capacity in use) while the V100s sit two-thirds idle (35% in use). A type-aware one runs every job on its fastest type.
-2. **The speeds are assumed.** The trace records where a job ran and for how long, not how fast it would have run elsewhere. The per-type speeds come from published benchmarks (below). With every speed gap halved, the gain falls from 53% to 30.5%; with no gaps it is zero (see [Sensitivity](#sensitivity)).
+2. **The speeds are assumed.** The trace records where a job ran and for how long, not how fast it would have run elsewhere. The per-type speeds come from published benchmarks (below). With every speed gap halved, the gain falls from 53% to 30.5%; with no gaps it is zero (see [Sensitivity](#sensitivity)). Fitted to the trace's own repeated jobs, the gaps are close to none (see [Calibration](#calibration-does-the-trace-show-the-assumed-speeds)).
 
 ## Method
 
@@ -270,9 +271,52 @@ A real scheduler learns a job's speed per GPU type from short profiling runs or 
 
 Per-job knowledge beats the plain ranking as long as the estimates are within about a factor of 1.65. With errors of a factor of 2.7 (sd 1.0), `rank-greedy` is better.
 
+## Calibration: does the trace show the assumed speeds?
+
+Everything above rests on the speed table. The trace cannot say how fast a job would have run elsewhere, but it does show how long the same job took on different GPU types. PAI gives repeated instances one `group` tag: the same entry script, command-line parameters, data sources and sinks. `fleetsim/calibrate.py` takes every successful run (status Terminated) whose GPU tasks all ran on one type, keys it by its group and its exact GPU request, and keeps the keys that ran on two types or more. For each key and pair of types, it sets the ratio of the median run times against the ratio the speed table predicts for a job with that tag, averaged over the job types the simulator can draw for it.
+
+One exponent sums it up: gamma, the least-squares slope of the measured log ratios on the predicted ones, through the origin. It is the knob of the [sensitivity](#sensitivity) table: 1 means the run times show the benchmark gaps in full, 0 means the GPU type does not change them.
+
+<!-- table:calibration -->
+- Where a repeated job ran on both a MISC and a P100 GPU (9,241 keys), its median run took 1.01 (1.00 to 1.02) times as long on MISC; the speed table predicts 3.10. MISC against V100 (3,218 keys): 0.88 (0.85 to 0.90) measured, 3.42 predicted.
+- Over all keys gamma is -0.12 (-0.14 to -0.10); for runs of one task and one instance over 30 minutes it is +0.00 (-0.03 to +0.02). At gamma 0.5 `aware-greedy` would still cut the mean JCT by 30.5% against `blind-backfill`; at gamma 0, by 0.0%.
+- BERT-tagged jobs respond to the GPU type more than the rest: gamma +0.15 (+0.07 to +0.23).
+
+| run time on a / on b | CPU cores per GPU on the hosts, a / b | speed table predicts | keys, all runs | measured, all runs (95% CI) | keys, one task over 30 min | measured, one task over 30 min (95% CI) |
+|---|---:|---:|---:|---:|---:|---:|
+| MISC / T4 | 12 / 48 | 1.09 | 178 | 1.25 (1.21 to 1.29) |  |  |
+| MISC / P100 | 12 / 32 | 3.10 | 9,241 | 1.01 (1.00 to 1.02) | 3,443 | 0.99 (0.98 to 1.00) |
+| MISC / V100 | 12 / 12 | 3.42 | 3,218 | 0.88 (0.85 to 0.90) | 1,057 | 1.00 (0.97 to 1.03) |
+| MISC / V100M32 | 12 / 12 | 3.42 | 2,870 | 0.85 (0.83 to 0.87) | 975 | 0.98 (0.96 to 1.00) |
+| T4 / P100 | 48 / 32 | 2.91 | 66 | 0.74 (0.64 to 0.81) |  |  |
+| T4 / V100 | 48 / 12 | 2.84 | 344 | 0.74 (0.68 to 0.80) | 35 | 0.75 (0.66 to 0.86) |
+| P100 / V100 | 32 / 12 | 1.10 | 2,494 | 0.85 (0.82 to 0.87) | 804 | 0.96 (0.92 to 1.00) |
+| P100 / V100M32 | 32 / 12 | 1.09 | 2,192 | 0.77 (0.73 to 0.81) | 712 | 0.89 (0.85 to 0.94) |
+| V100 / V100M32 | 12 / 12 | 1.00 | 1,462 | 0.95 (0.93 to 0.97) | 482 | 0.98 (0.94 to 1.01) |
+
+Pairs with fewer than 30 keys are left out of the table. Intervals: 95% percentile bootstrap over keys, 2,000 draws.
+
+| runs compared | runs | keys | gamma (95% CI) |
+|---|---:|---:|---:|
+| all runs | 270,717 | 11,519 | -0.12 (-0.14 to -0.10) |
+| one task, one instance, over 30 min | 66,231 | 4,230 | +0.00 (-0.03 to +0.02) |
+| workload tagged | 29,349 | 2,279 | +0.00 (-0.05 to +0.05) |
+| bert | 21,842 | 1,308 | +0.15 (+0.07 to +0.23) |
+<!-- /table:calibration -->
+
+What this says:
+
+- **The repeated jobs of this trace ran about as long on old GPUs as on new ones.** The benchmark gaps are training throughput of models that keep the GPU busy; most of these jobs were limited by something else.
+- **Over all keys, runs on V100s even took slightly longer than on MISC and P100 GPUs**, which a faster GPU does not cause by itself. Two candidates: the V100s got other runs of the same group (larger inputs, busier hours), and the hosts differ in more than the GPU. T4 hosts have the most CPU cores per GPU, and T4 runs were the shortest; that fits jobs limited by work on the CPU, such as reading and preparing data.
+- **For runs of one task and one instance over 30 minutes**, where start-up and waiting between tasks matter least, gamma is zero within a narrow interval. At gamma 0 no policy gains anything from knowing the type.
+- **BERT jobs respond**: their gamma is clearly above zero, though far below 1.
+
+So the headline is what type-aware placement gives jobs bound by GPU speed, as in the benchmarks; this trace's repeated jobs were not. The next check is the trace's sensor table, which records the CPU and GPU use of every instance (388 MB compressed): it can show directly whether these runs kept their GPUs busy.
+
 ## Limits
 
-- **The speed table is the whole game.** The trace never says how fast a job would have run elsewhere. The speeds come from benchmarks of a handful of models on 2019-2020 software, most jobs get a random job type, MISC is assumed to be K80-class, and the T4 is a chained estimate from a second source. The sensitivity table shows how far the answer moves.
+- **The speed table is the whole game.** The trace never says how fast a job would have run elsewhere. The speeds come from benchmarks of a handful of models on 2019-2020 software, most jobs get a random job type, MISC is assumed to be K80-class, and the T4 is a chained estimate from a second source. The sensitivity table shows how far the answer moves, and the calibration shows that the trace's repeated jobs do not follow the table.
+- **The calibration is observational.** Runs of one key on different types were not assigned at random, so a difference in run time can come from the inputs or the host as well as from the GPU. It covers only the repeated jobs that ran on two types or more, not every job of the replay.
 - **Load.** At the trace's load, queueing is negligible and every type-aware policy reduces to "fastest free type". The policies that wait, price or move jobs matter only on the busier fleets, which are a what-if, not the trace.
 - **No topology.** Machines, NVLink, network, CPU and memory are ignored; a multi-GPU job may take any free GPUs of one type.
 - **No interference.** Jobs that share a GPU run at their own speed, as if alone. On a real shared GPU, tenants slow each other down.
@@ -290,6 +334,7 @@ python scripts/download_trace.py                  # about 150 MB, checked agains
 python -m fleetsim.trace                          # -> data/processed/jobs.csv.gz
 python -m fleetsim.validate                       # -> results/validation.json
 python -m fleetsim.experiments                    # -> results/*.json (520 runs, 11 minutes with 12 workers)
+python -m fleetsim.calibrate                      # -> results/calibration.json (a few seconds)
 python scripts/make_tables.py                     # rewrites the tables in this README
 python -m http.server                             # then open http://localhost:8000/dashboard/
 pytest -q && ruff check .
@@ -297,11 +342,11 @@ pytest -q && ruff check .
 
 The dashboard (`dashboard/index.html`) replays two days of seed 0 under two policies side by side: jobs waiting, and the share of each GPU type in use, with a play button, a time slider and hover values. It reads `results/timeline.json`.
 
-CI (`.github/workflows/ci.yml`) runs ruff, the tests, a check that the tables in this README match `results/`, and a small run of every experiment and of the validation on the committed six-hour sample of the trace (`data/trace/sample_jobs.csv`).
+CI (`.github/workflows/ci.yml`) runs ruff, the tests, a check that the tables in this README match `results/`, and a small run of every experiment and of the validation on the committed six-hour sample of the trace (`data/trace/sample_jobs.csv`), and of the calibration on a committed sample of 200 repeated keys (`data/trace/sample_recurring.csv`).
 
 ## Data, licences and sources
 
-- **Trace.** Alibaba PAI GPU cluster trace, [`cluster-trace-gpu-v2020`](https://github.com/alibaba/clusterdata/tree/master/cluster-trace-gpu-v2020), published by Alibaba under the [Creative Commons Attribution 4.0 International licence (CC BY 4.0)](https://github.com/alibaba/clusterdata/blob/master/cluster-trace-gpu-v2020/LICENSE). The full tables are not in this repository; `scripts/download_trace.py` fetches them. Two small derived files are committed with attribution: the GPU count per type (`data/trace/fleet.csv`) and every job submitted in six hours of trace day 40 (`data/trace/sample_jobs.csv`, 4,046 jobs, job and user names removed). The changes made to the original data are listed in `data/trace/README.md`. As the trace's authors ask, please cite their paper:
+- **Trace.** Alibaba PAI GPU cluster trace, [`cluster-trace-gpu-v2020`](https://github.com/alibaba/clusterdata/tree/master/cluster-trace-gpu-v2020), published by Alibaba under the [Creative Commons Attribution 4.0 International licence (CC BY 4.0)](https://github.com/alibaba/clusterdata/blob/master/cluster-trace-gpu-v2020/LICENSE). The full tables are not in this repository; `scripts/download_trace.py` fetches them. Three small derived files are committed with attribution: the GPUs and CPU cores per type (`data/trace/fleet.csv`), every job submitted in six hours of trace day 40 (`data/trace/sample_jobs.csv`, 4,046 jobs, job and user names removed) and every successful run of 200 repeated keys (`data/trace/sample_recurring.csv`, group names replaced by numbers). The changes made to the original data are listed in `data/trace/README.md`. As the trace's authors ask, please cite their paper:
 
   > Q. Weng, W. Xiao, Y. Yu, W. Wang, C. Wang, J. He, Y. Li, L. Zhang, W. Lin, Y. Ding. *MLaaS in the Wild: Workload Analysis and Scheduling in Large-Scale Heterogeneous GPU Clusters.* USENIX NSDI 2022.
 

@@ -29,12 +29,24 @@ from fleetsim.speeds import GPU_TYPES, SpeedTable
 from fleetsim.trace import RECURRING, SAMPLE_RECURRING, cpus_per_gpu, load_recurring
 
 LONG_RUN = 1800.0  # seconds; in shorter runs start-up, which no GPU speeds up, can be most of the time
-RESAMPLES = 2000  # bootstrap draws; the keys number in the thousands, so 2,000 draws fix the 95% bounds
+RESAMPLES = 2000  # bootstrap draws; with other seeds the bounds of gamma moved by less than 0.005
+
+
+def typical_run(runs: pd.DataFrame) -> pd.Series:
+    """Per key: the geometric mean over its GPU types of the median run time on each type.
+
+    With noise of the same size on every type, this level is uncorrelated with the differences between
+    types, so choosing keys by it does not push their ratios up or down. Choosing runs by their own run
+    time would: a fast type's runs fall under a threshold first, which pulls every ratio toward 1.
+    """
+    medians = runs.groupby(["key", "ran_on"], observed=True).duration.median()
+    return np.exp(np.log(medians).groupby(level="key").mean())
+
 
 # Which runs are compared. Each cut keeps only the keys that still ran on two GPU types or more.
 CUTS: dict[str, Callable[[pd.DataFrame], pd.Series]] = {
     "all runs": lambda runs: pd.Series(True, index=runs.index),
-    "one task, one instance, over 30 min": lambda runs: runs.single & (runs.duration > LONG_RUN),
+    "one task, one instance, over 30 min": lambda runs: runs.single & runs.key.map(typical_run(runs) > LONG_RUN),
     "workload tagged": lambda runs: runs.tag != "",
     "bert": lambda runs: runs.tag == "bert",
 }
@@ -66,7 +78,7 @@ def predicted(pairs: pd.DataFrame, table: SpeedTable) -> np.ndarray:
     """log(speed_b / speed_a) from the speed table, averaged over the profiles a job with the tag can get."""
     log_speed = np.log(table.speed)
     out = np.empty(len(pairs))
-    for (tag, a, b), rows in pairs.groupby(["tag", "a", "b"], observed=True).indices.items():
+    for (tag, a, b), rows in pairs.groupby(["tag", "a", "b"]).indices.items():
         profiles = table.profiles_for(tag)
         out[rows] = (log_speed[profiles, GPU_TYPES.index(b)] - log_speed[profiles, GPU_TYPES.index(a)]).mean()
     return out

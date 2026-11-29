@@ -92,15 +92,23 @@ A key that ran on three types gives three pairs that share its run times, so the
 
 ### Four cuts
 
-All runs; runs of one task and one instance over 30 minutes, where start-up and waiting between tasks matter least; tagged runs, whose family and so whose prediction is specific; BERT, the largest tagged family. The 30 minutes were set before that cut was first run. Rejected: tuning the threshold to the result.
+All runs; keys of one task and one instance whose runs take over 30 minutes, where start-up and waiting between tasks matter least; tagged runs, whose family and so whose prediction is specific; BERT, the largest tagged family. The 30 minutes were set before that cut was first run. Rejected: tuning the threshold to the result.
+
+### Long keys chosen by the geometric mean over types
+
+The long cut keeps whole keys, by the geometric mean over the key's GPU types of its median run time on each. With noise of the same size on every type, that level is uncorrelated with every difference between types, so the choice favours no type. Rejected: keeping each run over 30 minutes, which drops a fast type's runs first and pulls every ratio toward 1 (the first version did this; with the fix, gamma for the cut went from 0.00 to 0.05); keeping keys by their fastest or slowest type, which biases the ratio one way or the other.
 
 ### Host CPU cores in fleet.csv
 
-The machines of each GPU type also differ in CPU cores per GPU: 12 for MISC, V100 and V100M32, 32 for P100, 48 for T4. A run held back by work on the CPU follows the cores, not the GPU, so the README shows them next to the ratios. Rejected: leaving them out, which would hide the most likely reason for the result.
+The machines of each GPU type also differ in CPU cores per GPU: 12 for MISC, V100 and V100M32, 32 for P100, 48 for T4. A run held back by work on the CPU would follow the cores, not the GPU, so the README shows them next to the ratios. Only the T4 rows fit that reading, and a job gets the cores it asked for, not the host's, so the README calls it a lead. Rejected: leaving them out, which would hide a candidate reason a reader would ask about.
 
-### No replay at the fitted gamma
+### Two more rows in the sensitivity table: gamma 0.1 and 0.2
 
-Over all keys the fit is negative, which would rank the oldest GPUs first. A GPU is not slower because it is newer, so a negative value points to selection or to the host, not to speed. For long single runs the interval contains zero, and gamma 0 is already a row of the sensitivity table. Rejected: a replay at a negative gamma.
+The replay is not run at a fitted gamma directly: the fit depends on the cut, and over all keys it is negative, which would rank the oldest GPUs first. A GPU is not slower because it is newer, so a negative value points to the runs or the hosts, not to speed. Instead the sensitivity experiment gained two round values that bracket the positive fits: 0.1, about the upper end of the interval for long single runs, and 0.2, above BERT's fit. Every earlier row of that table came out the same when it was run again. Rejected: a replay at a negative gamma; a replay at each cut's exact value, which would tie the experiments to the calibration's output file.
+
+### Pairs with fewer than 30 keys are left out of the README table
+
+The median of a handful of keys moves a lot with one key more or less. The rows stay in `results/calibration.json`. Rejected: showing every pair, where a line resting on one key reads as strongly as one resting on thousands.
 
 ### A committed sample of 200 keys
 
@@ -108,4 +116,4 @@ CI does not download the 150 MB trace, so `python -m fleetsim.trace --sample` al
 
 ### Not yet: the sensor table
 
-The trace's `pai_sensor_table` (388 MB compressed) holds each instance's average CPU and GPU use. It can test directly whether these runs were held back by the CPU. It is not part of the download yet; it is the next step.
+The trace's `pai_sensor_table` (388 MB compressed, as the trace's README lists it) holds each instance's average CPU and GPU use over its lifetime. It can test directly whether these runs were held back by the CPU. It is not part of the download yet; it is the next step.

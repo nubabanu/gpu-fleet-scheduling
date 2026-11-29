@@ -17,6 +17,7 @@ from pathlib import Path
 
 GPU_TYPES = ("MISC", "T4", "P100", "V100", "V100M32")
 MIN_KEYS = 30  # a pair of GPU types with fewer keys is too thin for a row of its own
+CLEAN_CUT = "one task, one instance, over 30 min"
 
 
 def load(results: Path, name: str) -> dict:
@@ -171,8 +172,14 @@ def build(results: Path) -> dict[str, str]:
     busy_base = "blind-backfill | fleet 0.3"
     busy = {c["candidate"]: c for c in load(results, "load")["comparisons"] if c["baseline"] == busy_base}
     busy_wait = means(load(results, "load"))[busy_base]["mean_wait"]
-    calib = load(results, "calibration")
-    clean = next(c for c in calib["cuts"] if c["cut"] == "one task, one instance, over 30 min")["gamma"]
+    calibration_data = load(results, "calibration")
+    calib = {c["cut"]: c for c in calibration_data["cuts"]}
+    clean = calib[CLEAN_CUT]["gamma"]
+    gamma_01 = next(
+        c["mean_jct"]
+        for c in load(results, "sensitivity")["comparisons"]
+        if (c["baseline"], c["candidate"]) == ("blind-backfill | gamma 0.1", "aware-greedy | gamma 0.1")
+    )
     out["headline"] = "\n".join(
         [
             "- **With the benchmark speeds, on the trace's own fleet and load, knowing the GPU type pays a lot.** "
@@ -189,10 +196,11 @@ def build(results: Path) -> dict[str, str]:
             f"{minutes(busy_wait)} minutes on average under `blind-backfill`, `aware-greedy` gains only "
             f"{reduction(busy['aware-greedy | fleet 0.3']['mean_jct'])}. Waiting for a busy fast GPU when that "
             f"finishes the job sooner (`aware-wait`) gains {reduction(busy['aware-wait | fleet 0.3']['mean_jct'])}.",
-            "- **The trace's own run times do not show those speed gaps.** Fitted to repeated jobs that ran on two "
-            f"GPU types, the gaps come out at the power gamma = {signed(clean['value'])} (95% CI "
-            f"{signed(clean['ci_low'])} to {signed(clean['ci_high'])}) for runs of one task over 30 minutes; 1 would "
-            "be the full benchmark gap, 0 no gap at all (see "
+            "- **The trace's own run times show almost none of those speed gaps.** Fitted to repeated jobs that ran "
+            f"on two GPU types, the gaps come out at the power gamma = {signed(clean['value'])} (95% CI "
+            f"{signed(clean['ci_low'])} to {signed(clean['ci_high'])}) for runs of one task and one instance over 30 "
+            "minutes; 1 would be the full benchmark gap, 0 no gap at all. Replayed with the gaps at the power 0.1, "
+            f"`aware-greedy` gains {lower_by(gamma_01)} (see "
             "[Calibration](#calibration-does-the-trace-show-the-assumed-speeds)).",
         ]
     )
@@ -273,7 +281,7 @@ def build(results: Path) -> dict[str, str]:
     sm = means(sens)
     comps = {(c["baseline"], c["candidate"]): c for c in sens["comparisons"]}
     rows = []
-    for gamma in ("0.0", "0.5", "1.0", "1.5", "2.0", "uniform"):
+    for gamma in ("0.0", "0.1", "0.2", "0.5", "1.0", "1.5", "2.0", "uniform"):
 
         def lab(p: str, gamma: str = gamma) -> str:
             if gamma == "uniform":
@@ -321,7 +329,8 @@ def build(results: Path) -> dict[str, str]:
     out["estimates"] = table(
         ["error (sd of log speed)", "mean JCT (min)", "vs blind-backfill", "vs rank-greedy", "vs exact speeds"], rows
     )
-    out["calibration"] = calibration(calib, sens)
+    sens_comps = {(c["baseline"], c["candidate"]): c for c in sens["comparisons"]}
+    out["calibration"] = calibration(calib, calibration_data["cpus_per_gpu"], calibration_data["resamples"], sens_comps)
     return out
 
 
@@ -339,18 +348,15 @@ def ratio(p: dict) -> str:
     return f"{p['measured']:.2f} ({p['ci_low']:.2f} to {p['ci_high']:.2f})"
 
 
-def calibration(data: dict, sens: dict) -> str:
-    cuts = {c["cut"]: c for c in data["cuts"]}
-    every, clean = cuts["all runs"], cuts["one task, one instance, over 30 min"]
+def calibration(cuts: dict[str, dict], cores: dict[str, float], resamples: int, sens: dict) -> str:
+    """The calibration block. `sens` maps (baseline, candidate) to the sensitivity experiment's comparisons."""
+    every, clean = cuts["all runs"], cuts[CLEAN_CUT]
     pairs = {(p["a"], p["b"]): p for p in every["by_pair"]}
     clean_pairs = {(p["a"], p["b"]): p for p in clean["by_pair"] if p["keys"] >= MIN_KEYS}
     misc_p100, misc_v100 = pairs[("MISC", "P100")], pairs[("MISC", "V100")]
-    gain = {
-        c["candidate"]: c["mean_jct"]
-        for c in sens["comparisons"]
-        if c["candidate"] in ("aware-greedy | gamma 0.5", "aware-greedy | gamma 0.0")
-    }
-    cores = data["cpus_per_gpu"]
+
+    def gain(g: str) -> str:
+        return lower_by(sens[(f"blind-backfill | gamma {g}", f"aware-greedy | gamma {g}")]["mean_jct"])
 
     def gamma(cut: dict) -> str:
         g = cut["gamma"]
@@ -362,10 +368,11 @@ def calibration(data: dict, sens: dict) -> str:
             f"took {ratio(misc_p100)} times as long on MISC; the speed table predicts {misc_p100['predicted']:.2f}. "
             f"MISC against V100 ({misc_v100['keys']:,} keys): {ratio(misc_v100)} measured, "
             f"{misc_v100['predicted']:.2f} predicted.",
-            f"- Over all keys gamma is {gamma(every)}; for runs of one task and one instance over 30 minutes it is "
-            f"{gamma(clean)}. At gamma 0.5 `aware-greedy` would still cut the mean JCT by "
-            f"{lower_by(gain['aware-greedy | gamma 0.5'])} against `blind-backfill`; at gamma 0, by "
-            f"{lower_by(gain['aware-greedy | gamma 0.0'])}.",
+            f"- Over all keys gamma is {gamma(every)}; for long single runs (keys of one task and one instance whose "
+            f"runs take over 30 minutes) it is {gamma(clean)}. Replayed with every speed gap at the power 0.1, "
+            f"`aware-greedy` cuts the mean JCT by {gain('0.1')} against `blind-backfill`; at 0.2, by {gain('0.2')}; "
+            f"at the benchmark's 1, by {lower_by(sens[('blind-backfill', 'aware-greedy')]['mean_jct'])} (see "
+            "[Sensitivity](#sensitivity)).",
             f"- BERT-tagged jobs respond to the GPU type more than the rest: gamma {gamma(cuts['bert'])}.",
         ]
     )
@@ -392,18 +399,18 @@ def calibration(data: dict, sens: dict) -> str:
             "speed table predicts",
             "keys, all runs",
             "measured, all runs (95% CI)",
-            "keys, one task over 30 min",
-            "measured, one task over 30 min (95% CI)",
+            "keys, long single runs",
+            "measured, long single runs (95% CI)",
         ],
         rows,
     )
     gamma_table = table(
         ["runs compared", "runs", "keys", "gamma (95% CI)"],
-        [[c["cut"], f"{c['runs']:,}", f"{c['keys']:,}", gamma(c)] for c in data["cuts"]],
+        [[c["cut"], f"{c['runs']:,}", f"{c['keys']:,}", gamma(c)] for c in cuts.values()],
     )
     return (
         f"{bullets}\n\n{pair_table}\n\nPairs with fewer than {MIN_KEYS} keys are left out of the table. "
-        f"Intervals: 95% percentile bootstrap over keys, {data['resamples']:,} draws.\n\n{gamma_table}"
+        f"Intervals: 95% percentile bootstrap over keys, {resamples:,} draws.\n\n{gamma_table}"
     )
 
 

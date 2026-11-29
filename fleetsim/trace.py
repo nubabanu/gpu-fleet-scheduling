@@ -164,7 +164,9 @@ def load_fleet(path: Path = FLEET) -> list[int]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build data/processed/jobs.csv.gz from the raw trace tables.")
+    parser = argparse.ArgumentParser(
+        description="Build data/processed/jobs.csv.gz and recurring.csv.gz from the raw trace tables."
+    )
     parser.add_argument("--raw-dir", type=Path, default=RAW)
     parser.add_argument("--sample", action="store_true", help="also rewrite the small committed sample")
     args = parser.parse_args()

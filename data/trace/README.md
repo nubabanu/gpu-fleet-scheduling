@@ -4,7 +4,7 @@ Source: Alibaba PAI GPU cluster trace, `cluster-trace-gpu-v2020`, github.com/ali
 
 > Q. Weng, W. Xiao, Y. Yu, W. Wang, C. Wang, J. He, Y. Li, L. Zhang, W. Lin, Y. Ding. *MLaaS in the Wild: Workload Analysis and Scheduling in Large-Scale Heterogeneous GPU Clusters.* NSDI 2022.
 
-The full tables are not in this repository (about 150 MB compressed for the four used here). `scripts/download_trace.py` fetches them from the publisher's mirror and checks every archive and CSV against the SHA-256 sums in the trace's README; `python -m fleetsim.trace` then builds `data/processed/jobs.csv.gz`.
+The full tables are not in this repository (about 150 MB compressed for the four used here). `scripts/download_trace.py` fetches them from the publisher's mirror and checks every archive and CSV against the SHA-256 sums in the trace's README; `python -m fleetsim.trace` then builds `data/processed/jobs.csv.gz` and `data/processed/recurring.csv.gz`.
 
 Three small derived files are committed, as the licence allows with attribution:
 

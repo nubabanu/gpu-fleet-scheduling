@@ -115,103 +115,94 @@
   },
   {
    "cut": "one task, one instance, over 30 min",
-   "runs": 66231,
-   "keys": 4230,
-   "pairs": 7527,
+   "runs": 72091,
+   "keys": 4080,
+   "pairs": 7402,
    "gamma": {
-    "value": -0.0035,
-    "ci_low": -0.0297,
-    "ci_high": 0.0235
+    "value": 0.0539,
+    "ci_low": 0.0198,
+    "ci_high": 0.0879
    },
    "by_pair": [
     {
      "a": "MISC",
      "b": "T4",
-     "keys": 14,
-     "measured": 1.2057,
-     "ci_low": 1.1009,
-     "ci_high": 1.3188,
+     "keys": 12,
+     "measured": 1.1998,
+     "ci_low": 0.3858,
+     "ci_high": 1.2488,
      "predicted": 1.0902
     },
     {
      "a": "MISC",
      "b": "P100",
-     "keys": 3443,
-     "measured": 0.9935,
-     "ci_low": 0.9831,
-     "ci_high": 1.0031,
-     "predicted": 3.038
+     "keys": 3365,
+     "measured": 0.9943,
+     "ci_low": 0.9826,
+     "ci_high": 1.0079,
+     "predicted": 3.0267
     },
     {
      "a": "MISC",
      "b": "V100",
-     "keys": 1057,
-     "measured": 1.0027,
-     "ci_low": 0.9682,
-     "ci_high": 1.0252,
-     "predicted": 3.3957
+     "keys": 1032,
+     "measured": 0.9948,
+     "ci_low": 0.9678,
+     "ci_high": 1.0149,
+     "predicted": 3.4012
     },
     {
      "a": "MISC",
      "b": "V100M32",
-     "keys": 975,
-     "measured": 0.9778,
-     "ci_low": 0.9585,
-     "ci_high": 1.0025,
-     "predicted": 3.3987
+     "keys": 970,
+     "measured": 1.0014,
+     "ci_low": 0.9716,
+     "ci_high": 1.0232,
+     "predicted": 3.4014
     },
     {
      "a": "T4",
      "b": "P100",
      "keys": 4,
      "measured": 0.7824,
-     "ci_low": 0.5805,
+     "ci_low": 0.5137,
      "ci_high": 0.9539,
      "predicted": 2.9105
     },
     {
      "a": "T4",
      "b": "V100",
-     "keys": 35,
-     "measured": 0.7461,
-     "ci_low": 0.6583,
+     "keys": 34,
+     "measured": 0.747,
+     "ci_low": 0.6611,
      "ci_high": 0.8649,
-     "predicted": 2.9481
-    },
-    {
-     "a": "T4",
-     "b": "V100M32",
-     "keys": 1,
-     "measured": 17.4771,
-     "ci_low": 17.4771,
-     "ci_high": 17.4771,
-     "predicted": 3.0865
+     "predicted": 2.9441
     },
     {
      "a": "P100",
      "b": "V100",
-     "keys": 804,
-     "measured": 0.9577,
-     "ci_low": 0.9182,
-     "ci_high": 0.9963,
-     "predicted": 1.1015
+     "keys": 798,
+     "measured": 0.9395,
+     "ci_low": 0.9032,
+     "ci_high": 0.9744,
+     "predicted": 1.1065
     },
     {
      "a": "P100",
      "b": "V100M32",
-     "keys": 712,
-     "measured": 0.8923,
-     "ci_low": 0.8514,
-     "ci_high": 0.9423,
-     "predicted": 1.0943
+     "keys": 722,
+     "measured": 0.9197,
+     "ci_low": 0.8595,
+     "ci_high": 0.9626,
+     "predicted": 1.0946
     },
     {
      "a": "V100",
      "b": "V100M32",
-     "keys": 482,
-     "measured": 0.9759,
-     "ci_low": 0.9406,
-     "ci_high": 1.0126,
+     "keys": 465,
+     "measured": 0.9923,
+     "ci_low": 0.9546,
+     "ci_high": 1.0236,
      "predicted": 1.0
     }
    ]

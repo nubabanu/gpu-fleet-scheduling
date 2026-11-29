@@ -48,7 +48,7 @@ class Scenario:
 MAIN_POLICIES = ("blind-fifo", "blind-backfill", "rank-greedy", "aware-greedy", "aware-wait", "aware-lp")
 BUSY_FLEETS = (0.5, 0.3)
 COSTS = (30, 300, 1800)
-GAMMAS = (0.0, 0.5, 1.0, 1.5, 2.0)
+GAMMAS = (0.0, 0.1, 0.2, 0.5, 1.0, 1.5, 2.0)  # 0.1 and 0.2: the range the calibration fits
 NOISES = (0.25, 0.5, 1.0)
 
 

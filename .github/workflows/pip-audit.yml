@@ -1,0 +1,30 @@
+name: pip-audit
+
+# Known vulnerabilities in every installed Python package, the dependencies of the
+# dependencies included. Also every Monday, because new advisories appear without
+# any change here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: pip install pip-audit==2.10.1
+      # Audits this environment, installed the way CI installs it for the tests.
+      - run: pip-audit --skip-editable

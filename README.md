@@ -1,6 +1,12 @@
 # gpu-fleet-scheduling
 
+[![ci](https://github.com/zuhalsicim/gpu-fleet-scheduling/actions/workflows/ci.yml/badge.svg)](https://github.com/zuhalsicim/gpu-fleet-scheduling/actions/workflows/ci.yml)
+
 **Does it pay for a scheduler to know the GPU type?** On a fleet that mixes old and new GPUs, how much faster do jobs finish when the scheduler knows which job runs best on which GPU type, compared with a scheduler that places jobs blind to the type?
+
+It pays a lot. Replaying Alibaba's 6,742-GPU production trace, sending each job to its fastest free GPU type cuts the mean job completion time by 53 % (95 % CI 52 to 54 %) against a type-blind scheduler, from 83.3 to 39.3 minutes, lower in 10 of 10 paired seeds. Almost none of it comes from shorter queues: at the trace's own load the mean wait is under one second either way. The per-type speeds are assumed from published benchmarks; with every speed gap halved the gain is still 30.5 %. The numbers are in [`results/main.json`](results/main.json) and [`results/sensitivity.json`](results/sensitivity.json), and CI checks on every push that the tables below match them.
+
+To reproduce: `pip install -r requirements-dev.txt`, then `python scripts/download_trace.py`, `python -m fleetsim.trace`, `python -m fleetsim.validate`, `python -m fleetsim.experiments` and `python scripts/make_tables.py` (a 150 MB download; the 520 runs take 11 minutes with 12 workers). Details under [Run it](#run-it).
 
 This repository answers that with a small discrete-event simulator. It replays a real production GPU cluster: the Alibaba PAI trace from 2020, with 6,742 GPUs of five types and about 720,000 GPU jobs over two months. Before any policy is compared, the simulator is checked against exact results from queueing theory.
 

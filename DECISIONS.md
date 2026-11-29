@@ -59,3 +59,53 @@ GitHub's code scanning for the Python code: injection, path traversal, unsafe de
 ### AGENTS.md
 
 The contributor guide (setup, checks, layout, rules for every change) is `AGENTS.md`, the file name that coding tools also read, so there is one guide for everyone. Rejected: rules spread over the README, where nobody looks for them before a change.
+
+## Calibration against the trace
+
+### Repeated jobs as the measurement
+
+The trace never runs one job on two GPU types on purpose, but PAI gives repeated instances one `group` tag (same entry script, command-line parameters, data sources and sinks), and many groups ran on several types. Their run times are the only measured evidence in the trace about speed per type, so `fleetsim/calibrate.py` tests the speed table against them. Rejected: taking the benchmark table on trust, when the README already calls it the whole game.
+
+### A key is the group plus the exact GPU request
+
+Two runs of one script that ask for different GPUs are different jobs: more workers or a larger share of a GPU change the run time. Rejected: the group alone, which mixes them. A check on 29 Nov 2026 with the CPU and memory request added to the key gave the same gamma to two decimals, so the key stays simple.
+
+### Successful runs on one GPU type only
+
+Only Terminated runs did all their work (the trace's own README: only Terminated tasks are successful); a failed run stops at some arbitrary point. A run whose GPU tasks used two types has no single type to credit. Rejected: keeping Failed runs as the replay does. There they count because they held GPUs; here only finished work says anything about speed.
+
+### Median per key and type
+
+The runs of one key vary: inputs change, hosts are busy. The median ignores the odd run that hung or stopped early. Rejected: the mean, which one hung run can double.
+
+### Log ratios and one exponent
+
+Speeds multiply, so ratios are compared on a log scale. There the sensitivity experiment's knob, every relative speed raised to the power gamma, becomes a line through the origin: measured = gamma x predicted. Least squares through the origin gives gamma in closed form, the sum of x times y over the sum of x squared. Rejected: an intercept, which would absorb a difference between types that does not depend on speed and has no counterpart in the simulator; a free speed per type, five numbers instead of one and no link back to the benchmark table.
+
+### The prediction averages over the job types a run can get
+
+The replay gives an untagged job one of the 26 job types at random and a tagged job one of its family's (`SpeedTable.profiles_for`, used by both). The calibration predicts each key's ratio as the mean log ratio over that same set, so it tests the table exactly as the replay uses it.
+
+### Bootstrap over keys
+
+A key that ran on three types gives three pairs that share its run times, so the pairs are not independent; resampling whole keys keeps that dependence in the interval. With thousands of keys, 2,000 draws fix the 2.5 and 97.5 percentiles. Rejected: the regression formula for the standard error, which assumes independent pairs.
+
+### Four cuts
+
+All runs; runs of one task and one instance over 30 minutes, where start-up and waiting between tasks matter least; tagged runs, whose family and so whose prediction is specific; BERT, the largest tagged family. The 30 minutes were set before that cut was first run. Rejected: tuning the threshold to the result.
+
+### Host CPU cores in fleet.csv
+
+The machines of each GPU type also differ in CPU cores per GPU: 12 for MISC, V100 and V100M32, 32 for P100, 48 for T4. A run held back by work on the CPU follows the cores, not the GPU, so the README shows them next to the ratios. Rejected: leaving them out, which would hide the most likely reason for the result.
+
+### No replay at the fitted gamma
+
+Over all keys the fit is negative, which would rank the oldest GPUs first. A GPU is not slower because it is newer, so a negative value points to selection or to the host, not to speed. For long single runs the interval contains zero, and gamma 0 is already a row of the sensitivity table. Rejected: a replay at a negative gamma.
+
+### A committed sample of 200 keys
+
+CI does not download the 150 MB trace, so `python -m fleetsim.trace --sample` also writes every run of 200 keys drawn at random with seed 0 (89 kB), and CI runs the calibration on it. Rejected: testing only on synthetic runs, which would not catch a change in the processed format.
+
+### Not yet: the sensor table
+
+The trace's `pai_sensor_table` (388 MB compressed) holds each instance's average CPU and GPU use. It can test directly whether these runs were held back by the CPU. It is not part of the download yet; it is the next step.

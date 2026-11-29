@@ -11,14 +11,15 @@ pip install -r requirements-dev.txt
 pip install pre-commit==4.7.0 && pre-commit install  # hooks run before every commit
 pytest -q                                            # unit and queueing-theory tests
 coverage run -m pytest -q && coverage report         # with coverage, as in CI
+python -m fleetsim.calibrate --sample                # the calibration on the committed sample of keys
 python scripts/make_tables.py --check                # the README tables match results/
 pre-commit run --all-files                           # every hook, as CI runs them
 ```
 
 ## Layout
 
-- `fleetsim/`: the simulator: cluster, policies, simulation, queueing theory, speeds, trace, metrics, statistics, the experiments and the validation.
-- `data/`: `speeds/`, Gavel's measured throughputs, and `trace/`, the committed six-hour sample of the Alibaba trace.
+- `fleetsim/`: the simulator: cluster, policies, simulation, queueing theory, speeds, trace, metrics, statistics, the experiments, the validation and the calibration against the trace.
+- `data/`: `speeds/`, Gavel's measured throughputs, and `trace/`, the committed samples of the Alibaba trace: six hours of jobs, and 200 repeated keys for the calibration.
 - `scripts/`: `download_trace.py`, `derive_speeds.py`, and `make_tables.py`, which writes the README tables from `results/`.
 - `results/`: one file per experiment.
 - `dashboard/index.html`: replays two days of seed 0 from `results/`.

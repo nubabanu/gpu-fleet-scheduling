@@ -1,0 +1,372 @@
+{
+ "sample": false,
+ "long_run_seconds": 1800.0,
+ "resamples": 2000,
+ "cpus_per_gpu": {
+  "MISC": 12.0,
+  "T4": 48.0,
+  "P100": 32.0,
+  "V100": 12.0,
+  "V100M32": 12.0
+ },
+ "cuts": [
+  {
+   "cut": "all runs",
+   "runs": 270717,
+   "keys": 11519,
+   "pairs": 22082,
+   "gamma": {
+    "value": -0.123,
+    "ci_low": -0.1419,
+    "ci_high": -0.1042
+   },
+   "by_pair": [
+    {
+     "a": "MISC",
+     "b": "T4",
+     "keys": 178,
+     "measured": 1.2462,
+     "ci_low": 1.2113,
+     "ci_high": 1.2883,
+     "predicted": 1.0902
+    },
+    {
+     "a": "MISC",
+     "b": "P100",
+     "keys": 9241,
+     "measured": 1.0104,
+     "ci_low": 1.0,
+     "ci_high": 1.0187,
+     "predicted": 3.0966
+    },
+    {
+     "a": "MISC",
+     "b": "V100",
+     "keys": 3218,
+     "measured": 0.8786,
+     "ci_low": 0.8546,
+     "ci_high": 0.8988,
+     "predicted": 3.4222
+    },
+    {
+     "a": "MISC",
+     "b": "V100M32",
+     "keys": 2870,
+     "measured": 0.8455,
+     "ci_low": 0.8252,
+     "ci_high": 0.8721,
+     "predicted": 3.4186
+    },
+    {
+     "a": "T4",
+     "b": "P100",
+     "keys": 66,
+     "measured": 0.7445,
+     "ci_low": 0.6361,
+     "ci_high": 0.8089,
+     "predicted": 2.9105
+    },
+    {
+     "a": "T4",
+     "b": "V100",
+     "keys": 344,
+     "measured": 0.7418,
+     "ci_low": 0.6812,
+     "ci_high": 0.8048,
+     "predicted": 2.8447
+    },
+    {
+     "a": "T4",
+     "b": "V100M32",
+     "keys": 17,
+     "measured": 0.3098,
+     "ci_low": 0.0861,
+     "ci_high": 0.6431,
+     "predicted": 3.0865
+    },
+    {
+     "a": "P100",
+     "b": "V100",
+     "keys": 2494,
+     "measured": 0.8452,
+     "ci_low": 0.8182,
+     "ci_high": 0.8668,
+     "predicted": 1.0955
+    },
+    {
+     "a": "P100",
+     "b": "V100M32",
+     "keys": 2192,
+     "measured": 0.7658,
+     "ci_low": 0.734,
+     "ci_high": 0.8086,
+     "predicted": 1.0896
+    },
+    {
+     "a": "V100",
+     "b": "V100M32",
+     "keys": 1462,
+     "measured": 0.9495,
+     "ci_low": 0.9254,
+     "ci_high": 0.9681,
+     "predicted": 1.0
+    }
+   ]
+  },
+  {
+   "cut": "one task, one instance, over 30 min",
+   "runs": 66231,
+   "keys": 4230,
+   "pairs": 7527,
+   "gamma": {
+    "value": -0.0035,
+    "ci_low": -0.0297,
+    "ci_high": 0.0235
+   },
+   "by_pair": [
+    {
+     "a": "MISC",
+     "b": "T4",
+     "keys": 14,
+     "measured": 1.2057,
+     "ci_low": 1.1009,
+     "ci_high": 1.3188,
+     "predicted": 1.0902
+    },
+    {
+     "a": "MISC",
+     "b": "P100",
+     "keys": 3443,
+     "measured": 0.9935,
+     "ci_low": 0.9831,
+     "ci_high": 1.0031,
+     "predicted": 3.038
+    },
+    {
+     "a": "MISC",
+     "b": "V100",
+     "keys": 1057,
+     "measured": 1.0027,
+     "ci_low": 0.9682,
+     "ci_high": 1.0252,
+     "predicted": 3.3957
+    },
+    {
+     "a": "MISC",
+     "b": "V100M32",
+     "keys": 975,
+     "measured": 0.9778,
+     "ci_low": 0.9585,
+     "ci_high": 1.0025,
+     "predicted": 3.3987
+    },
+    {
+     "a": "T4",
+     "b": "P100",
+     "keys": 4,
+     "measured": 0.7824,
+     "ci_low": 0.5805,
+     "ci_high": 0.9539,
+     "predicted": 2.9105
+    },
+    {
+     "a": "T4",
+     "b": "V100",
+     "keys": 35,
+     "measured": 0.7461,
+     "ci_low": 0.6583,
+     "ci_high": 0.8649,
+     "predicted": 2.9481
+    },
+    {
+     "a": "T4",
+     "b": "V100M32",
+     "keys": 1,
+     "measured": 17.4771,
+     "ci_low": 17.4771,
+     "ci_high": 17.4771,
+     "predicted": 3.0865
+    },
+    {
+     "a": "P100",
+     "b": "V100",
+     "keys": 804,
+     "measured": 0.9577,
+     "ci_low": 0.9182,
+     "ci_high": 0.9963,
+     "predicted": 1.1015
+    },
+    {
+     "a": "P100",
+     "b": "V100M32",
+     "keys": 712,
+     "measured": 0.8923,
+     "ci_low": 0.8514,
+     "ci_high": 0.9423,
+     "predicted": 1.0943
+    },
+    {
+     "a": "V100",
+     "b": "V100M32",
+     "keys": 482,
+     "measured": 0.9759,
+     "ci_low": 0.9406,
+     "ci_high": 1.0126,
+     "predicted": 1.0
+    }
+   ]
+  },
+  {
+   "cut": "workload tagged",
+   "runs": 29349,
+   "keys": 2279,
+   "pairs": 3485,
+   "gamma": {
+    "value": 0.0001,
+    "ci_low": -0.0487,
+    "ci_high": 0.0534
+   },
+   "by_pair": [
+    {
+     "a": "MISC",
+     "b": "P100",
+     "keys": 1592,
+     "measured": 0.9544,
+     "ci_low": 0.9328,
+     "ci_high": 0.9775,
+     "predicted": 2.7545
+    },
+    {
+     "a": "MISC",
+     "b": "V100",
+     "keys": 499,
+     "measured": 1.0952,
+     "ci_low": 0.9945,
+     "ci_high": 1.1783,
+     "predicted": 3.7522
+    },
+    {
+     "a": "MISC",
+     "b": "V100M32",
+     "keys": 455,
+     "measured": 1.1118,
+     "ci_low": 1.0382,
+     "ci_high": 1.1947,
+     "predicted": 3.7189
+    },
+    {
+     "a": "T4",
+     "b": "V100",
+     "keys": 220,
+     "measured": 0.7194,
+     "ci_low": 0.6672,
+     "ci_high": 0.8359,
+     "predicted": 2.7169
+    },
+    {
+     "a": "P100",
+     "b": "V100",
+     "keys": 328,
+     "measured": 1.0431,
+     "ci_low": 0.9941,
+     "ci_high": 1.2165,
+     "predicted": 1.3573
+    },
+    {
+     "a": "P100",
+     "b": "V100M32",
+     "keys": 239,
+     "measured": 0.99,
+     "ci_low": 0.9064,
+     "ci_high": 1.1047,
+     "predicted": 1.3593
+    },
+    {
+     "a": "V100",
+     "b": "V100M32",
+     "keys": 152,
+     "measured": 0.9105,
+     "ci_low": 0.863,
+     "ci_high": 1.0012,
+     "predicted": 1.0
+    }
+   ]
+  },
+  {
+   "cut": "bert",
+   "runs": 21842,
+   "keys": 1308,
+   "pairs": 2294,
+   "gamma": {
+    "value": 0.1501,
+    "ci_low": 0.0679,
+    "ci_high": 0.2297
+   },
+   "by_pair": [
+    {
+     "a": "MISC",
+     "b": "P100",
+     "keys": 797,
+     "measured": 1.0796,
+     "ci_low": 1.0325,
+     "ci_high": 1.1375,
+     "predicted": 2.6486
+    },
+    {
+     "a": "MISC",
+     "b": "V100",
+     "keys": 393,
+     "measured": 1.2792,
+     "ci_low": 1.1818,
+     "ci_high": 1.3947,
+     "predicted": 3.5726
+    },
+    {
+     "a": "MISC",
+     "b": "V100M32",
+     "keys": 350,
+     "measured": 1.2561,
+     "ci_low": 1.1764,
+     "ci_high": 1.4091,
+     "predicted": 3.5726
+    },
+    {
+     "a": "T4",
+     "b": "V100",
+     "keys": 187,
+     "measured": 0.7747,
+     "ci_low": 0.6913,
+     "ci_high": 0.9034,
+     "predicted": 2.7
+    },
+    {
+     "a": "P100",
+     "b": "V100",
+     "keys": 251,
+     "measured": 1.4112,
+     "ci_low": 1.1269,
+     "ci_high": 1.612,
+     "predicted": 1.3488
+    },
+    {
+     "a": "P100",
+     "b": "V100M32",
+     "keys": 189,
+     "measured": 1.1441,
+     "ci_low": 1.0119,
+     "ci_high": 1.3247,
+     "predicted": 1.3488
+    },
+    {
+     "a": "V100",
+     "b": "V100M32",
+     "keys": 127,
+     "measured": 0.9134,
+     "ci_low": 0.863,
+     "ci_high": 1.0017,
+     "predicted": 1.0
+    }
+   ]
+  }
+ ]
+}

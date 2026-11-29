@@ -48,8 +48,9 @@ jobs:
         run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
       - name: README tables match results/
         run: python scripts/make_tables.py --check
-      - name: Smoke run of every experiment on the committed six-hour sample
+      - name: Smoke run of every experiment and of the calibration on the committed samples
         run: |
           python -m fleetsim.experiments --sample --seeds 2 --workers 2
           python -m fleetsim.validate --reps 4 --jobs 4000 --out results-sample/validation.json
+          python -m fleetsim.calibrate --sample
           python scripts/make_tables.py --results results-sample --readme README.md --check-structure

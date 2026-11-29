@@ -90,4 +90,5 @@ def test_build_jobs_from_tiny_raw_tables(tmp_path):
         {"submit": 100.0, "duration": 315.0, "ran_on": "T4", "demand": "2x50;1x25", "pinned": "", "tag": "bert"},
         {"submit": 200.0, "duration": 50.0, "ran_on": "MISC", "demand": "1x100", "pinned": "V100", "tag": ""},
     ]
-    assert fleet_from_machines(tmp_path).gpus.tolist() == [8, 2, 4, 8, 8]
+    fleet = fleet_from_machines(tmp_path)
+    assert fleet.gpus.tolist() == [8, 2, 4, 8, 8] and fleet.cpus.tolist() == [96] * 5

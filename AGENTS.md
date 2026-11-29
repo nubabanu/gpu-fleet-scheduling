@@ -1,7 +1,7 @@
-# AGENTS.md
+# Working on this repository
 
-How to work on this repository, for people and coding agents alike. Why each tool
-and setting is there: [DECISIONS.md](DECISIONS.md).
+How to set it up, run the checks and make a change. Why each tool and setting is
+there: [DECISIONS.md](DECISIONS.md).
 
 ## Set up, test, lint
 
@@ -15,6 +15,15 @@ python scripts/make_tables.py --check                # the README tables match r
 pre-commit run --all-files                           # every hook, as CI runs them
 ```
 
+## Layout
+
+- `fleetsim/`: the simulator: cluster, policies, simulation, queueing theory, speeds, trace, metrics, statistics, the experiments and the validation.
+- `data/`: `speeds/`, Gavel's measured throughputs, and `trace/`, the committed six-hour sample of the Alibaba trace.
+- `scripts/`: `download_trace.py`, `derive_speeds.py`, and `make_tables.py`, which writes the README tables from `results/`.
+- `results/`: one file per experiment.
+- `dashboard/index.html`: replays two days of seed 0 from `results/`.
+- `tests/`: the tests.
+
 ## Rules for every change
 
 - Every number in the README comes from a file in `results/`. `scripts/make_tables.py` writes the tables, and CI checks that they match; never type a number by hand.
@@ -22,4 +31,4 @@ pre-commit run --all-files                           # every hook, as CI runs th
 - No dead code: no unused functions, arguments, settings or commented-out code.
 - Comments say why, not what: no section banners, no emoji, no docstrings that repeat the signature, no marketing words.
 - A new dependency, tool, limit or threshold gets a short entry in DECISIONS.md: why, and which alternative was rejected.
-- Commits are authored as `Zuhal Karadavut <94466074+zuhalsicim@users.noreply.github.com>`, with no co-author and no "generated with" lines.
+- Commits are authored as `Zuhal Karadavut <94466074+zuhalsicim@users.noreply.github.com>`; a message says what changed and why, with no trailers.

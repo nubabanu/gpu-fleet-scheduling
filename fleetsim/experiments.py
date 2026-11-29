@@ -27,7 +27,7 @@ from fleetsim.cluster import Cluster
 from fleetsim.metrics import summarize
 from fleetsim.policies import POLICIES, Migrating
 from fleetsim.simulator import Job, Simulator
-from fleetsim.speeds import GPU_TYPES, TAG_TO_FAMILY, SpeedTable
+from fleetsim.speeds import GPU_TYPES, SpeedTable
 from fleetsim.stats import paired_change
 from fleetsim.trace import PROCESSED, SAMPLE, load_fleet, load_jobs, parse_demand
 
@@ -173,12 +173,10 @@ def build(scenario: Scenario) -> tuple[list[int], SpeedTable, list[Job], tuple[f
     # The profile draw depends on the seed only, so every policy and every variant sees the same jobs.
     rng = np.random.default_rng(scenario.seed)
     draws = rng.random(len(rows))
-    all_profiles = range(len(speeds.profiles))
     type_index = {t: i for i, t in enumerate(GPU_TYPES)}
     jobs = []
     for i, (row, u) in enumerate(zip(rows.itertuples(index=False), draws, strict=True)):
-        family = TAG_TO_FAMILY.get(row.tag)
-        choices = speeds.profiles_of(family) if family else all_profiles
+        choices = speeds.profiles_for(row.tag)
         profile = choices[int(u * len(choices))]
         demand = parse_demand(row.demand)
         if not scenario.sharing:

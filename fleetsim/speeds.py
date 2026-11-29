@@ -56,6 +56,11 @@ class SpeedTable:
     def profiles_of(self, family: str) -> list[int]:
         return [i for i, f in enumerate(self.families) if f == family]
 
+    def profiles_for(self, tag: str) -> list[int] | range:
+        """The profiles a trace job with this workload tag can get: its family's, or all of them."""
+        family = TAG_TO_FAMILY.get(tag)
+        return self.profiles_of(family) if family else range(len(self.profiles))
+
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
     with path.open() as handle:

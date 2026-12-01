@@ -56,9 +56,9 @@ Once a week, one grouped pull request per ecosystem: GitHub Actions, the pre-com
 
 GitHub's code scanning for the Python code: injection, path traversal, unsafe deserialisation, weak cryptography. It runs on pushes to `main` and on pull requests, and its findings appear under Security > Code scanning. Rejected: Bandit, which looks at one statement at a time, while CodeQL follows a value from where it enters to where it is used.
 
-### AGENTS.md
+### CONTRIBUTING.md
 
-The contributor guide (setup, checks, layout, rules for every change) is `AGENTS.md`, the file name that coding tools also read, so there is one guide for everyone. Rejected: rules spread over the README, where nobody looks for them before a change.
+The contributor guide (setup, checks, layout, rules for every change) is `CONTRIBUTING.md`, the file GitHub links when someone opens an issue or a pull request. Rejected: rules spread over the README, where nobody looks for them before a change.
 
 ## Calibration against the trace
 

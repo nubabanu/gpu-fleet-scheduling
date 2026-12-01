@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this simulator or its trace calibration, please cite it as below."
+type: software
+title: "gpu-fleet-scheduling: discrete-event replay and speed calibration on Alibaba's 6,742-GPU trace"
+abstract: >-
+  Queueing-validated discrete-event GPU cluster simulator replaying Alibaba PAI's 6,742-GPU trace
+  (720,000 jobs) across blind and heterogeneity-aware schedulers, calibrated against 9,241 repeated
+  jobs in the trace itself.
+authors:
+  - family-names: Karadavut
+    given-names: Zuhal
+    alias: zuhalsicim
+    orcid: "https://orcid.org/0009-0008-0228-3282"
+repository-code: "https://github.com/zuhalsicim/gpu-fleet-scheduling"
+url: "https://zuhalsicimkaradavut.com/projects/gpu-fleet-scheduling/"
+license: MIT
+keywords:
+  - gpu-scheduling
+  - discrete-event-simulation
+  - ml-systems
+  - cluster-scheduling
+  - queueing-theory

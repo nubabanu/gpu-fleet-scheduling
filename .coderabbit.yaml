@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+enable_free_tier: true
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  changed_files_summary: true
+  sequence_diagrams: true
+  collapse_walkthrough: false
+  poem: false
+  enable_prompt_for_ai_agents: true
+  auto_review:
+    enabled: true
+    drafts: false

@@ -20,6 +20,7 @@ import json
 from collections.abc import Callable
 from itertools import combinations
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -91,7 +92,7 @@ def bootstrap(n: int, statistic: Callable[[np.ndarray], float], seed: int = 0) -
     return float(low), float(high)
 
 
-def fit_gamma(pairs: pd.DataFrame) -> dict:
+def fit_gamma(pairs: pd.DataFrame) -> dict[str, float]:
     """Slope through the origin, with its bootstrap interval over keys.
 
     A key that ran on three types gives three pairs that share its run times, so keys, not pairs, are
@@ -100,17 +101,21 @@ def fit_gamma(pairs: pd.DataFrame) -> dict:
     _, key_index = np.unique(pairs.key.to_numpy(), return_inverse=True)
     x, y = pairs.predicted.to_numpy(), pairs.measured.to_numpy()
     sxy, sxx = np.bincount(key_index, x * y), np.bincount(key_index, x * x)
-    low, high = bootstrap(len(sxy), lambda keys: sxy[keys].sum() / sxx[keys].sum())
+    low, high = bootstrap(len(sxy), lambda keys: float(sxy[keys].sum() / sxx[keys].sum()))
     return {"value": round(float(sxy.sum() / sxx.sum()), 4), "ci_low": round(low, 4), "ci_high": round(high, 4)}
 
 
-def by_pair(pairs: pd.DataFrame) -> list[dict]:
+def _median_bootstrap(values: np.ndarray) -> tuple[float, float]:
+    return bootstrap(len(values), lambda keys: float(np.median(values[keys])))
+
+
+def by_pair(pairs: pd.DataFrame) -> list[dict[str, Any]]:
     """Per pair of GPU types: the median measured run-time ratio over keys, with its bootstrap interval,
     and the ratio the speed table predicts (geometric mean over the same keys)."""
-    out = []
+    out: list[dict[str, Any]] = []
     for (a, b), group in pairs.groupby(["a", "b"], sort=False):
         y = group.measured.to_numpy()  # one value per key
-        low, high = bootstrap(len(y), lambda keys, y=y: np.median(y[keys]))
+        low, high = _median_bootstrap(y)
         out.append(
             {
                 "a": a,
@@ -125,7 +130,7 @@ def by_pair(pairs: pd.DataFrame) -> list[dict]:
     return out
 
 
-def calibrate(runs: pd.DataFrame, table: SpeedTable) -> dict:
+def calibrate(runs: pd.DataFrame, table: SpeedTable) -> dict[str, Any]:
     """Every cut: its gamma and its ratios per pair of GPU types."""
     cuts = []
     for name, keep in CUTS.items():

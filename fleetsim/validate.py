@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -37,7 +38,7 @@ def theory(servers: int, percent: int, rho: float, dist: str) -> tuple[float, fl
     return lam, mmc_wait(lam, 1 / MEAN_SERVICE, c)
 
 
-def run_case(servers: int, percent: int, rho: float, dist: str, reps: int, jobs: int, seed: int = 0) -> dict:
+def run_case(servers: int, percent: int, rho: float, dist: str, reps: int, jobs: int, seed: int = 0) -> dict[str, Any]:
     lam, expected = theory(servers, percent, rho, dist)
     waits, ls, lws = [], [], []
     for r in range(reps):

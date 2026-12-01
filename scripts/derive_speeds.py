@@ -25,7 +25,7 @@ OUT = Path("data/speeds/gavel_throughputs.csv")
 
 
 def family_of(job_type: str) -> str:
-    return job_type.split(" (")[0]
+    return job_type.split(" (", maxsplit=1)[0]
 
 
 def main() -> None:

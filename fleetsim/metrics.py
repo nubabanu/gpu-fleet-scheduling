@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 from fleetsim.simulator import Simulator
@@ -13,7 +15,7 @@ def jain(x: np.ndarray) -> float:
     return float(x.sum() ** 2 / (len(x) * (x**2).sum())) if len(x) else float("nan")
 
 
-def summarize(sim: Simulator) -> dict:
+def summarize(sim: Simulator) -> dict[str, Any]:
     t0, t1 = sim.window
     jobs = [j for j in sim.finished if j.measured]
     if not jobs:

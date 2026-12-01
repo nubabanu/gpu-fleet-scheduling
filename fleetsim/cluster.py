@@ -67,12 +67,12 @@ class Cluster:
         for n, p in demand:
             if p < FULL:
                 for _ in range(n):
-                    gpu = self._best_fit(t, p)
-                    if gpu is None:
+                    fit_gpu = self._best_fit(t, p)
+                    if fit_gpu is None:
                         self._give_back(alloc)
                         return None
-                    self._take(gpu, p)
-                    alloc.append((gpu, p))
+                    self._take(fit_gpu, p)
+                    alloc.append((fit_gpu, p))
         return alloc
 
     def fits(self, demand: Demand, t: int) -> bool:
@@ -90,8 +90,6 @@ class Cluster:
 
     def used(self, t: int) -> int:
         return self.capacity[t] - self.free_total[t]
-
-    # -- internals -------------------------------------------------------------------------------------
 
     def _best_fit(self, t: int, p: int) -> int | None:
         buckets = self.buckets[t]

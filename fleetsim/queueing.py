@@ -49,7 +49,7 @@ def simulate_queue(
     servers: int,
     percent_per_job: int = 100,
     seed: int = 0,
-) -> dict:
+) -> dict[str, float]:
     """Run the fleet simulator as a plain queue: one GPU type, one job per arrival, strict FIFO.
 
     `percent_per_job` < 100 lets several jobs share one GPU (the sharing code path): 4 GPUs with jobs of
@@ -64,9 +64,9 @@ def simulate_queue(
     sim = Simulator(Cluster([servers]), single({}), jobs, BlindFifo(seed), window=(0.0, float(arrivals[-1]))).run()
     warm = len(jobs) // 10  # drop the first tenth: the queue starts empty
     kept = sorted(sim.finished, key=lambda j: j.id)[warm:]
-    wait = np.array([j.start - j.submit for j in kept])
-    sojourn = np.array([j.end - j.submit for j in kept])
-    all_sojourn = np.array([j.end - j.submit for j in sim.finished])
+    wait = np.array([float(j.start) - j.submit for j in kept if j.start is not None])
+    sojourn = np.array([float(j.end) - j.submit for j in kept if j.end is not None])
+    all_sojourn = np.array([float(j.end) - j.submit for j in sim.finished if j.end is not None])
     return {
         "mean_wait": float(wait.mean()),
         "mean_sojourn": float(sojourn.mean()),

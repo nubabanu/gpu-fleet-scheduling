@@ -2,6 +2,20 @@
 
 Each entry: what was chosen, why, and what was rejected.
 
+## Simulator and Scheduling Policies
+
+### Exact queueing validation before trace replay (`fleetsim/queueing.py`, `fleetsim/validate.py`)
+
+Before trusting multi-type replay numbers, the discrete-event engine is tested against closed-form Erlang-C (`M/M/1`, `M/M/4`, `M/M/16`, fractional GPU sharing `4 x 50 % == M/M/8`), Pollaczek-Khinchine (`M/D/1`), Kiefer-Wolfowitz pathwise server-freeing times, and Little's law (`L = lambda * W` integrated over exact event intervals). Rejected: validating only by unit tests on toy three-job traces, where subtle tie-breaking or area-integration bugs hide.
+
+### Bucketed best-fit fractional placement and release-counter memoisation (`fleetsim/cluster.py`)
+
+Fractional GPU requests (`< 100 %`) use best-fit over 99 integer free-capacity buckets per GPU type so whole GPUs stay intact for multi-GPU jobs in `O(1)` time independent of cluster size. Each failed `try_start(job, t)` records `cluster.release_count[t]` on the job; until a job finishes or migrates off type `t`, subsequent queue scans skip type `t` in `O(1)`. Rejected: scanning every GPU on every arrival, which makes busy-fleet simulations quadratic.
+
+### Shadow prices from a Gavel-style LP vs greedy and expected-finish waiting (`fleetsim/policies.py`)
+
+`AwareLP` solves a HiGHS linear program maximising normalised fleet throughput subject to per-type capacity and per-profile demand, using the inequality dual marginals as GPU shadow prices (`net_value = norm_speed - price`) with a finite patience cap (`max_wait`). Comparing `aware-greedy`, `aware-wait`, and `aware-lp` isolates how much gain comes from per-job affinity alone versus holding fast GPUs back for high-gain workloads.
+
 ## Checks and CI
 
 ### pre-commit runs the checks
@@ -16,9 +30,9 @@ One file, `.pre-commit-config.yaml`, lists every check with a pinned version. Th
 
 One fast tool for lint, import order and formatting. It used to run as a step of the test job; now it runs once, in the pre-commit job, at the same version (0.17.6) as in `requirements-dev.txt`. Rejected: flake8, isort and black, three tools for what ruff does alone.
 
-### No type checker yet
+### mypy --strict, vulture and import-linter
 
-On 29 Nov 2026 `mypy --strict` reported 97 errors in 15 of 19 files. 72 of them are missing type annotations (`no-untyped-def`, `no-untyped-call`, `type-arg`); the other 25 need reading one by one. Adding the annotations touches most functions, so it is a change of its own, reviewed on its own, not a lint fix. Until then mypy is not a hook.
+`mypy --strict`, `vulture` and `import-linter` run in the `check` job of `.github/workflows/ci.yml` over `fleetsim/` and `tests/`. Two `import-linter` contracts enforce the six-layer package DAG and keep `fleetsim.cluster` and `fleetsim.simulator` decoupled from scheduling policies, trace I/O, and experiment runners.
 
 ### typos
 

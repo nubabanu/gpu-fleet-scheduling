@@ -103,17 +103,16 @@ class Simulator:
                 self._push(t, SAMPLE, None)
                 t += sample_every
 
-    # -- the loop --------------------------------------------------------------------------------------
-
     def run(self) -> Simulator:
         while self._events:
             time, kind, _, version, job = heapq.heappop(self._events)
             self._advance(time)
             if kind == ARRIVAL:
+                assert job is not None
                 self.queue.append(job)
                 self.fresh.append(job)
                 self._in_system += 1
-            elif kind == FINISH and version == job.version:
+            elif kind == FINISH and job is not None and version == job.version:
                 self._finish(job)
             elif kind == SAMPLE:
                 self._sample()
@@ -121,12 +120,10 @@ class Simulator:
                 self.policy.schedule(self)
         return self
 
-    # -- the policy's interface ------------------------------------------------------------------------
-
     def runtime(self, job: Job, t: int) -> float:
         """Seconds the job still needs on type t, if it ran there from now on."""
         left = job.remaining_at(self.now) if job.start is not None else job.work
-        return left / self.speeds.speed[job.profile, t]
+        return float(left / self.speeds.speed[job.profile, t])
 
     def allowed(self, job: Job) -> range | tuple[int]:
         return (job.pinned,) if job.pinned is not None else range(self.cluster.n_types)
@@ -150,6 +147,7 @@ class Simulator:
         alloc = self.cluster.place(job.demand, t)
         if alloc is None:
             return False
+        assert job.alloc is not None
         job.remaining = job.remaining_at(self.now)
         self.cluster.release(job.alloc)
         job.migrations += 1
@@ -157,16 +155,15 @@ class Simulator:
         self._run_on(job, t, alloc, delay=cost)
         return True
 
-    # -- internals -------------------------------------------------------------------------------------
-
     def _run_on(self, job: Job, t: int, alloc: Allocation, delay: float) -> None:
         job.gtype, job.alloc = t, alloc
         job.anchor = self.now + delay
-        job.rate = self.speeds.speed[job.profile, t]
+        job.rate = float(self.speeds.speed[job.profile, t])
         self.running[job.id] = job
         self._push(job.finish_time(), FINISH, job)
 
     def _finish(self, job: Job) -> None:
+        assert job.alloc is not None
         job.end = self.now
         self.cluster.release(job.alloc)
         del self.running[job.id]
@@ -197,6 +194,7 @@ class Simulator:
                 blocked += 1
         running = [0] * c.n_types
         for job in self.running.values():
+            assert job.gtype is not None
             running[job.gtype] += 1
         used = [c.used(t) for t in range(c.n_types)]
         self.samples.append(Sample(self.now, len(self.queue), blocked, used, running))

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -27,20 +29,20 @@ def synthetic_runs(gamma: float, keys: int = 400, seed: int = 0, noise: float = 
     return pd.DataFrame(rows, columns=["key", "ran_on", "duration", "single", "tag"])
 
 
-def fitted(runs: pd.DataFrame) -> dict:
+def fitted(runs: pd.DataFrame) -> dict[str, float]:
     pairs = pair_ratios(runs)
     pairs["predicted"] = predicted(pairs, TABLE)
     return fit_gamma(pairs)
 
 
 @pytest.mark.parametrize("gamma", [0.0, 0.5, 1.0])
-def test_fit_recovers_gamma_whatever_the_amount_of_work(gamma):
+def test_fit_recovers_gamma_whatever_the_amount_of_work(gamma: float) -> None:
     fit = fitted(synthetic_runs(gamma))
     assert fit["value"] == pytest.approx(gamma, abs=0.05)
     assert fit["ci_low"] < gamma < fit["ci_high"]
 
 
-def test_pair_ratios_compare_median_run_times_within_a_key():
+def test_pair_ratios_compare_median_run_times_within_a_key() -> None:
     runs = pd.DataFrame(
         {
             "key": [0, 0, 0, 0, 1],
@@ -57,7 +59,7 @@ def test_pair_ratios_compare_median_run_times_within_a_key():
     assert predicted(pairs, TABLE)[0] == pytest.approx(np.log(4))
 
 
-def test_prediction_averages_over_the_profiles_of_the_tag():
+def test_prediction_averages_over_the_profiles_of_the_tag() -> None:
     table = speeds.load()
     pairs = pd.DataFrame({"key": [0, 1], "a": "MISC", "b": "V100", "tag": ["bert", ""], "measured": 0.0})
     misc, v100 = speeds.GPU_TYPES.index("MISC"), speeds.GPU_TYPES.index("V100")
@@ -66,7 +68,7 @@ def test_prediction_averages_over_the_profiles_of_the_tag():
     assert predicted(pairs, table) == pytest.approx(expected)
 
 
-def test_build_recurring_keeps_successful_single_type_runs_of_keys_seen_on_two_types(tmp_path):
+def test_build_recurring_keeps_successful_single_type_runs_of_keys_seen_on_two_types(tmp_path: Path) -> None:
     (tmp_path / "pai_job_table.csv").write_text(
         "j0,i0,u,Terminated,50.0,90.0\n"  # its key ran on one type only: dropped, and the next key becomes key 0
         "j1,i1,u,Terminated,100.0,500.0\n"
@@ -105,7 +107,7 @@ def test_build_recurring_keeps_successful_single_type_runs_of_keys_seen_on_two_t
     ]
 
 
-def test_by_pair_gives_the_median_ratio_over_keys_and_the_predicted_ratio():
+def test_by_pair_gives_the_median_ratio_over_keys_and_the_predicted_ratio() -> None:
     pairs = pd.DataFrame(
         {"key": [0, 1, 2], "a": "MISC", "b": "P100", "measured": np.log([2.0, 3.0, 4.0]), "predicted": np.log(2.0)}
     )
@@ -115,14 +117,14 @@ def test_by_pair_gives_the_median_ratio_over_keys_and_the_predicted_ratio():
     assert 2.0 <= row["ci_low"] <= 3.0 <= row["ci_high"] <= 4.0
 
 
-def test_typical_run_is_the_geometric_mean_of_the_medians_per_type():
+def test_typical_run_is_the_geometric_mean_of_the_medians_per_type() -> None:
     runs = pd.DataFrame(
         {"key": [0, 0, 0, 1, 1], "ran_on": ["T4", "T4", "V100", "MISC", "P100"], "duration": [100, 400, 40, 3600, 3600]}
     )
     assert typical_run(runs).to_dict() == pytest.approx({0: np.sqrt(250 * 40), 1: 3600})
 
 
-def test_long_cut_does_not_pull_gamma_toward_zero():
+def test_long_cut_does_not_pull_gamma_toward_zero() -> None:
     # Work spread so that many keys straddle the 30 minutes. Keeping each run over 30 minutes instead of
     # whole keys gives about 0.84 here: the fast type's short runs go first.
     runs = synthetic_runs(1.0, keys=1500, seed=3, noise=0.5)
@@ -132,7 +134,7 @@ def test_long_cut_does_not_pull_gamma_toward_zero():
     assert fitted(long_runs)["value"] == pytest.approx(1.0, abs=0.05)
 
 
-def test_every_cut_runs_on_the_committed_sample():
+def test_every_cut_runs_on_the_committed_sample() -> None:
     runs = load_recurring(SAMPLE_RECURRING)
     out = calibrate(runs, speeds.load())
     assert [c["cut"] for c in out["cuts"]] == list(CUTS)

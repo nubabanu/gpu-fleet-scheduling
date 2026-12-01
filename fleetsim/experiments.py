@@ -18,6 +18,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -26,7 +27,7 @@ from fleetsim import speeds as speed_tables
 from fleetsim.cluster import Cluster
 from fleetsim.metrics import summarize
 from fleetsim.policies import POLICIES, Migrating
-from fleetsim.simulator import Job, Simulator
+from fleetsim.simulator import Job, Policy, Simulator
 from fleetsim.speeds import GPU_TYPES, SpeedTable
 from fleetsim.stats import paired_change
 from fleetsim.trace import PROCESSED, SAMPLE, load_fleet, load_jobs, parse_demand
@@ -65,13 +66,15 @@ def label(policy: str, fleet: float = 1.0, sharing: bool = True, gamma: float = 
     return " | ".join(parts)
 
 
-def entry(policy: str, fleet: float = 1.0, sharing: bool = True, gamma: float = 1.0, uniform: bool = False):
-    overrides = {"fleet_scale": fleet, "sharing": sharing, "gamma": gamma, "uniform": uniform}
+def entry(
+    policy: str, fleet: float = 1.0, sharing: bool = True, gamma: float = 1.0, uniform: bool = False
+) -> tuple[str, dict[str, Any], str]:
+    overrides: dict[str, Any] = {"fleet_scale": fleet, "sharing": sharing, "gamma": gamma, "uniform": uniform}
     return label(policy, fleet, sharing, gamma, uniform), overrides, policy
 
 
 # experiment -> [(label, scenario overrides, policy)]; runs shared between experiments are simulated once
-EXPERIMENTS: dict[str, list[tuple[str, dict, str]]] = {
+EXPERIMENTS: dict[str, list[tuple[str, dict[str, Any], str]]] = {
     "main": [entry(p) for p in MAIN_POLICIES],
     "load": [entry(p, fleet=s) for s in BUSY_FLEETS for p in MAIN_POLICIES],
     "migration": [entry("blind-backfill"), entry("aware-greedy")]
@@ -190,7 +193,7 @@ def build(scenario: Scenario) -> tuple[list[int], SpeedTable, list[Job], tuple[f
     return fleet, speeds, jobs, (t0, t1)
 
 
-def make_policy(spec: str, seed: int):
+def make_policy(spec: str, seed: int) -> Policy:
     if "+migrate" in spec:
         base, rest = spec.split("+", 1)
         kind, cost = rest.split("@")
@@ -198,12 +201,12 @@ def make_policy(spec: str, seed: int):
     return POLICIES[spec](seed)
 
 
-def run_one(task: tuple[Scenario, str, bool]) -> dict:
+def run_one(task: tuple[Scenario, str, bool]) -> dict[str, Any]:
     scenario, spec, keep_timeline = task
     started = time.perf_counter()
     fleet, speeds, jobs, window = build(scenario)
     sim = Simulator(Cluster(fleet), speeds, jobs, make_policy(spec, scenario.seed), window, SAMPLE_EVERY).run()
-    out = {
+    out: dict[str, Any] = {
         "policy": spec,
         "scenario": asdict(scenario),
         "metrics": summarize(sim),
@@ -226,19 +229,19 @@ def run_one(task: tuple[Scenario, str, bool]) -> dict:
     return out
 
 
-def compare(runs: list[dict], experiment: str) -> list[dict]:
-    by_label: dict[str, dict[int, dict]] = {}
+def compare(runs: list[dict[str, Any]], experiment: str) -> list[dict[str, Any]]:
+    by_label: dict[str, dict[int, dict[str, Any]]] = {}
     for r in runs:
         by_label.setdefault(r["label"], {})[r["scenario"]["seed"]] = r["metrics"]
-    out = []
+    out: list[dict[str, Any]] = []
     for base, cand in COMPARISONS[experiment]:
         seeds = sorted(set(by_label[base]) & set(by_label[cand]))
-        entry = {"baseline": base, "candidate": cand}
+        row: dict[str, Any] = {"baseline": base, "candidate": cand}
         for metric in COMPARED_METRICS:
             a = [by_label[base][s][metric] for s in seeds]
             b = [by_label[cand][s][metric] for s in seeds]
-            entry[metric] = paired_change(a, b)
-        out.append(entry)
+            row[metric] = paired_change(a, b)
+        out.append(row)
     return out
 
 
@@ -277,7 +280,7 @@ def main() -> None:
     for var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[var] = "1"  # one process per core already; per-process BLAS threads only cost memory
     started = time.perf_counter()
-    results: dict[str, list[dict]] = {name: [] for name in args.only}
+    results: dict[str, list[dict[str, Any]]] = {name: [] for name in args.only}
     timelines = []
     with ProcessPoolExecutor(args.workers) as pool:
         for i, result in enumerate(pool.map(run_one, tasks), 1):

@@ -28,6 +28,18 @@ jobs:
       - name: No secret in any commit
         run: pre-commit run --hook-stage manual gitleaks-history --all-files
 
+  dependency-review:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -41,6 +53,14 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      - name: Types
+        run: mypy
+      - name: Dead code
+        run: vulture
+      - name: Module boundaries
+        env:
+          PYTHONPATH: .
+        run: lint-imports
       - name: Unit and queueing-theory tests
         run: coverage run -m pytest -q
       - name: Coverage table in the run summary

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -7,7 +9,7 @@ from fleetsim.stats import paired_change
 from fleetsim.trace import SAMPLE, load_jobs, parse_demand
 
 
-def test_speed_table_is_relative_to_v100():
+def test_speed_table_is_relative_to_v100() -> None:
     table = speeds.load()
     assert table.speed.shape == (26, 5)
     v100, v100m32 = speeds.GPU_TYPES.index("V100"), speeds.GPU_TYPES.index("V100M32")
@@ -17,18 +19,18 @@ def test_speed_table_is_relative_to_v100():
     assert table.speed[resnet, t4] == pytest.approx(1 / 3.6)
 
 
-def test_gamma_zero_makes_every_gpu_equal_and_uniform_makes_every_job_equal():
+def test_gamma_zero_makes_every_gpu_equal_and_uniform_makes_every_job_equal() -> None:
     table = speeds.load()
     assert np.allclose(speeds.scaled(table, 0.0).speed, 1.0)
     flat = speeds.uniform(table).speed
     assert np.allclose(flat, flat[0])
 
 
-def test_parse_demand():
+def test_parse_demand() -> None:
     assert parse_demand("2x50;1x100") == ((2, 50), (1, 100))
 
 
-def test_sample_builds_and_runs():
+def test_sample_builds_and_runs() -> None:
     jobs = load_jobs(SAMPLE)
     assert len(jobs) > 1000
     fleet, _, built, window = build(Scenario(0, sample=True))
@@ -40,7 +42,7 @@ def test_sample_builds_and_runs():
     assert result["metrics"]["jobs"] > 0 and result["metrics"]["unfinished"] == 0
 
 
-def test_paired_change_and_compare():
+def test_paired_change_and_compare() -> None:
     out = paired_change([100.0, 200.0], [50.0, 150.0])
     assert out["mean"] == pytest.approx(-0.375) and out["b_lower_in"] == 2
     assert paired_change([0.0, 1.0], [1.0, 1.0])["mean"] is None
@@ -48,7 +50,7 @@ def test_paired_change_and_compare():
         {
             "label": entry(p)[0],
             "scenario": {"seed": s},
-            "metrics": {m: v for m in ("mean_jct", "p95_jct", "mean_wait", "makespan")},
+            "metrics": dict.fromkeys(("mean_jct", "p95_jct", "mean_wait", "makespan"), v),
         }
         for s in range(3)
         for p, v in (
@@ -64,7 +66,7 @@ def test_paired_change_and_compare():
     assert first["mean_jct"]["mean"] == pytest.approx(-0.5)
 
 
-def test_build_jobs_from_tiny_raw_tables(tmp_path):
+def test_build_jobs_from_tiny_raw_tables(tmp_path: Path) -> None:
     from fleetsim.trace import build_jobs, fleet_from_machines
 
     (tmp_path / "pai_job_table.csv").write_text(

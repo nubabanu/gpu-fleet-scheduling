@@ -15,7 +15,19 @@ target-version = "py312"
 extend-exclude = ["data", "dashboard"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C90", "PL", "RUF"]
+ignore = [
+    "PLC0415",
+    "PLR0912",
+    "PLR0913",
+    "PLR0914",
+    "PLR0915",
+    "PLR0917",
+    "PLR2004",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 16
 
 [tool.coverage.run]
 branch = true
@@ -26,3 +38,49 @@ source = ["fleetsim"]
 # so that a small difference between Linux and Windows runs cannot fail it.
 # Raise it when tests are added; never lower it.
 fail_under = 80
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["fleetsim", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["pandas.*", "scipy.*"]
+ignore_missing_imports = true
+
+[tool.vulture]
+paths = ["fleetsim", "tests"]
+min_confidence = 80
+
+[tool.importlinter]
+root_packages = ["fleetsim"]
+
+[[tool.importlinter.contracts]]
+name = "Layered discrete-event simulation and experiment architecture"
+type = "layers"
+containers = ["fleetsim"]
+layers = [
+    "experiments | validate | calibrate",
+    "metrics | queueing",
+    "policies",
+    "simulator",
+    "cluster | trace | stats",
+    "speeds",
+]
+
+[[tool.importlinter.contracts]]
+name = "Core simulator and cluster state stay independent of policies and trace I/O"
+type = "forbidden"
+source_modules = [
+    "fleetsim.cluster",
+    "fleetsim.simulator",
+]
+forbidden_modules = [
+    "fleetsim.policies",
+    "fleetsim.trace",
+    "fleetsim.metrics",
+    "fleetsim.queueing",
+    "fleetsim.calibrate",
+    "fleetsim.experiments",
+    "fleetsim.validate",
+]

@@ -32,7 +32,7 @@ from collections.abc import Callable, Iterable
 import numpy as np
 from scipy.optimize import linprog
 
-from fleetsim.simulator import Job, Simulator
+from fleetsim.simulator import Job, Policy, Simulator
 
 BACKFILL_DEPTH = 1000  # how far down the queue a scan looks, like a backfill window in a batch scheduler
 
@@ -197,6 +197,8 @@ class AwareLP(QueuePolicy):
         super().__init__()
         self.replan_every, self.max_wait = replan_every, max_wait
         self.prices: np.ndarray | None = None
+        self.net: np.ndarray = np.empty((0, 0))
+        self.order: list[list[int]] = []
         self.planned_at = -math.inf
 
     def schedule(self, sim: Simulator) -> None:
@@ -204,7 +206,7 @@ class AwareLP(QueuePolicy):
             self.prices = self.solve(sim)
             speed = sim.speeds.speed
             self.net = speed / speed.max(axis=1, keepdims=True) - self.prices
-            self.order = [sorted(range(len(row)), key=lambda t, row=row: -row[t]) for row in self.net]
+            self.order = [list(np.argsort(-row, kind="stable")) for row in self.net]
             self.planned_at = sim.now
             self._seen_releases = -1  # new prices: every waiting job gets a fresh look
         super().schedule(sim)
@@ -218,14 +220,14 @@ class AwareLP(QueuePolicy):
         for job in [*sim.running.values(), *sim.queue]:
             if job.pinned is None:
                 demand[job.profile] += job.size
-            elif job.start is not None:
+            elif job.start is not None and job.gtype is not None:
                 capacity[job.gtype] -= job.size  # pinned jobs are not the LP's to move
         a_ub = np.vstack([np.kron(np.ones(n_profiles), np.eye(n_types)), np.kron(np.eye(n_profiles), np.ones(n_types))])
         b_ub = np.concatenate([np.maximum(capacity, 0.0), demand])
         res = linprog(-value.ravel(), A_ub=a_ub, b_ub=b_ub, bounds=(0, None), method="highs")
         if res.status != 0:
             return np.zeros(n_types)
-        return np.maximum(0.0, -res.ineqlin.marginals[:n_types])
+        return np.asarray(np.maximum(0.0, -res.ineqlin.marginals[:n_types]), dtype=np.float64)
 
     def choose(self, sim: Simulator, job: Job) -> bool:
         if job.pinned is not None:
@@ -247,7 +249,7 @@ class Migrating:
     a faster type has room, to show what ignoring the checkpoint/restore cost does.
     """
 
-    def __init__(self, base, cost: float, cost_aware: bool = True, every: float = 120.0):
+    def __init__(self, base: Policy, cost: float, cost_aware: bool = True, every: float = 120.0):
         self.base, self.cost, self.cost_aware, self.every = base, cost, cost_aware, every
         self.name = f"{base.name}+migrate" if cost_aware else f"{base.name}+migrate-always"
         self.last = -math.inf
@@ -264,7 +266,7 @@ class Migrating:
         speed = sim.speeds.speed
         moves = []
         for job in sim.running.values():
-            if job.pinned is not None or job.anchor > sim.now:
+            if job.pinned is not None or job.anchor > sim.now or job.gtype is None:
                 continue  # pinned, or still restoring from the last move
             here = sim.runtime(job, job.gtype)
             for t in fastest_first(sim, job):
@@ -285,12 +287,16 @@ def fastest_first(sim: Simulator, job: Job) -> list[int]:
     return [t for t in sim.speeds.order(job.profile) if job.pinned is None or t == job.pinned]
 
 
-POLICIES: dict[str, Callable[[int], object]] = {
-    "blind-fifo": lambda seed: BlindFifo(seed),
-    "blind-backfill": lambda seed: BlindBackfill(seed),
-    "rank-greedy": lambda seed: RankGreedy(),
-    "aware-greedy": lambda seed: AwareGreedy(),
-    **{f"aware-greedy~noise{s}": (lambda seed, s=s: AwareGreedy(noise=s, seed=seed)) for s in (0.25, 0.5, 1.0)},
-    "aware-wait": lambda seed: AwareWait(),
-    "aware-lp": lambda seed: AwareLP(),
+def _make_noisy_greedy(sigma: float) -> Callable[[int], Policy]:
+    return lambda seed: AwareGreedy(noise=sigma, seed=seed)
+
+
+POLICIES: dict[str, Callable[[int], Policy]] = {
+    "blind-fifo": BlindFifo,
+    "blind-backfill": BlindBackfill,
+    "rank-greedy": lambda _seed: RankGreedy(),
+    "aware-greedy": lambda _seed: AwareGreedy(),
+    **{f"aware-greedy~noise{s}": _make_noisy_greedy(s) for s in (0.25, 0.5, 1.0)},
+    "aware-wait": lambda _seed: AwareWait(),
+    "aware-lp": lambda _seed: AwareLP(),
 }

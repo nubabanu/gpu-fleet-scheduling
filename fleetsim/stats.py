@@ -8,6 +8,8 @@ B - A is reported the same way, and is the only one given when A is zero for som
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 
@@ -19,11 +21,15 @@ def bootstrap_mean(values: np.ndarray, resamples: int = 10_000, seed: int = 0) -
     return float(values.mean()), float(low), float(high)
 
 
-def paired_change(a: list[float], b: list[float]) -> dict:
+def paired_change(a: list[float], b: list[float]) -> dict[str, Any]:
     """Change from a to b per seed (negative = b is lower): relative (b/a - 1) and absolute (b - a)."""
     a_arr, b_arr = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
     diff = b_arr - a_arr
-    out: dict = {"seeds": len(a_arr), "b_lower_in": int((diff < 0).sum()), "b_higher_in": int((diff > 0).sum())}
+    out: dict[str, Any] = {
+        "seeds": len(a_arr),
+        "b_lower_in": int((diff < 0).sum()),
+        "b_higher_in": int((diff > 0).sum()),
+    }
     out["abs_mean"], out["abs_low"], out["abs_high"] = bootstrap_mean(diff)
     if np.all(a_arr > 0):
         rel = b_arr / a_arr - 1.0

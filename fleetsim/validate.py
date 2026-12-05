@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Check the simulator against queueing theory and write results/validation.json.
 
 Each case is run as independent replications; the table reports the theoretical mean wait, the

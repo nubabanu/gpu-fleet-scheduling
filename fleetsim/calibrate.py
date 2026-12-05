@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Test the speed table against the trace's own repeated jobs.
 
 The simulator assumes that a job runs for work / speed[profile, type] seconds, with speeds taken from

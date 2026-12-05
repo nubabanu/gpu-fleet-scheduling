@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """What a finished simulation is judged by. Only jobs submitted inside the measured window count."""
 
 from __future__ import annotations

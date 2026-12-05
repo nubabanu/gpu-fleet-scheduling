@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The simulator against exact queueing results (smaller versions of fleetsim.validate)."""
 
 from collections.abc import Callable

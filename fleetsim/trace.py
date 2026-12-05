@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Turn the Alibaba PAI GPU trace (cluster-trace-gpu-v2020) into jobs the simulator can replay.
 
 What is taken from the trace (measured):

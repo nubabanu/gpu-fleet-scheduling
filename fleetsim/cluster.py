@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Cluster state: which GPU has how much room left.
 
 Capacity is counted in percent of one GPU, as in the trace: a GPU has 100, a job asking for a quarter of a

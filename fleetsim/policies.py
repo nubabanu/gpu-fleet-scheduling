@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Scheduling policies. Each one looks at the queue after every batch of events and starts what it wants.
 
 Type-blind (know nothing about speeds):

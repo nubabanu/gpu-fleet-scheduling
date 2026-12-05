@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Paired comparison of two policies over seeds.
 
 Every seed replays the same jobs under both policies, so the per-seed ratio B/A removes most of the

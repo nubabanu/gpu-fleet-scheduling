@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Exact queueing results the simulator must reproduce before any of its other numbers are trusted.
 
 M/M/c: Poisson arrivals at rate lam, exponential service with rate mu, c identical servers, one queue in

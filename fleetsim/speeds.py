@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """How fast each kind of job runs on each GPU type.
 
 The trace says on which GPU type a job ran and for how long, but not how fast it would have run elsewhere.

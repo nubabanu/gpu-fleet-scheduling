@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Download the tables of the Alibaba PAI GPU trace (cluster-trace-gpu-v2020) that this project reads.
 
 The trace is published by Alibaba under CC BY 4.0 at github.com/alibaba/clusterdata. It is not committed

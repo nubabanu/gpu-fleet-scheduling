@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Run every experiment over several seeds and write results/*.json.
 
 A seed fixes two things: which stretch of the trace is replayed and which job type (speed profile) each

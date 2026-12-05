@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The discrete-event simulator: an event queue, the cluster state and a policy that decides placements.
 
 Time jumps from event to event. There are three kinds of event: a job arrives, a job finishes, and a

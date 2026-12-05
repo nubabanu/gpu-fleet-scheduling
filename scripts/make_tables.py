@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Write the README's result tables from results/*.json, or check that the README is up to date.
 
 Every number in the README's results sections sits between <!-- table:NAME --> and <!-- /table:NAME -->

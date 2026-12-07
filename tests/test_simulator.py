@@ -58,6 +58,32 @@ def test_migration_pays_the_restore_cost_and_keeps_progress() -> None:
     assert a.end == pytest.approx(10.0 + 5.0 + 97.5)
 
 
+def test_network_delay_defaults_off_and_stalls_a_job_that_spans_gpus() -> None:
+    """The flat model finishes at work/speed. A positive delay is extra time, not a new speed."""
+    speeds = SpeedTable(("p",), ("p",), np.ones((1, 1)))
+    demand = ((2, 100),)
+
+    def run(network_delay: float | None = None) -> Job:
+        job = Job(0, 0.0, 100.0, demand)
+        if network_delay is None:
+            Simulator(Cluster([2]), speeds, [job], AwareGreedy(), window=(0.0, 1.0)).run()
+        else:
+            Simulator(Cluster([2]), speeds, [job], AwareGreedy(), window=(0.0, 1.0), network_delay=network_delay).run()
+        return job
+
+    plain = run()
+    assert plain.start == pytest.approx(0.0)
+    assert plain.end == pytest.approx(100.0)  # unchanged from work / speed, the delay left off
+    assert run(0.0).end == pytest.approx(plain.end)
+    stalled = run(15.0)
+    assert stalled.start == pytest.approx(0.0)  # placed at once; the stall is before progress
+    assert stalled.end == pytest.approx(115.0)
+    assert stalled.end is not None and plain.end is not None and stalled.end > plain.end
+    alone = Job(0, 0.0, 100.0, ((1, 100),))
+    Simulator(Cluster([1]), speeds, [alone], AwareGreedy(), window=(0.0, 1.0), network_delay=15.0).run()
+    assert alone.end == pytest.approx(100.0)  # one GPU has no fabric to wait on
+
+
 def test_cost_aware_migration_skips_moves_that_do_not_pay() -> None:
     a = Job(0, 0.0, 100.0, ((1, 100),))
     b = Job(1, 0.0, 390.0, ((1, 100),))  # frees the fast GPU at 390, when A has 2.5 work (10 s here) left

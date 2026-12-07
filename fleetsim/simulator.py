@@ -11,6 +11,12 @@ events at one instant are applied, the policy's `schedule` is called once; it ma
 A job carries its work in V100-seconds. On GPU type t it progresses at speed[profile, t] V100-seconds per
 second, so its finish time is known the moment it starts. A migration releases the old GPUs, takes the new
 ones and spends `cost` seconds restoring from a checkpoint before progress resumes at the new speed.
+
+`network_delay` (seconds, default 0) is an optional stall on top of that. When it is positive, a placement
+that uses more than one GPU waits that long with the GPUs held and no progress, and a migration pays it
+again after the checkpoint cost. The cluster still has no machine or switch map, so the stall is the same
+however the GPUs would have been cabled. It is a structural stand-in, not a measurement of the Alibaba
+trace's network. Leave it at 0 and every finish time matches the flat model the published results used.
 """
 
 from __future__ import annotations
@@ -82,8 +88,10 @@ class Simulator:
         policy: Policy,
         window: tuple[float, float] | None = None,
         sample_every: float | None = None,
+        network_delay: float = 0.0,
     ):
         self.cluster, self.speeds, self.jobs, self.policy = cluster, speeds, jobs, policy
+        self.network_delay = network_delay
         self.window = window or (min(j.submit for j in jobs), max(j.submit for j in jobs))
         self.now = 0.0
         self.queue: list[Job] = []
@@ -159,6 +167,10 @@ class Simulator:
         return True
 
     def _run_on(self, job: Job, t: int, alloc: Allocation, delay: float) -> None:
+        # A single GPU has nothing to wait on. The default is 0, so this adds nothing to the
+        # finish times of a run that did not ask for a stall.
+        if self.network_delay > 0.0 and len({gpu for gpu, _amount in alloc}) > 1:
+            delay += self.network_delay
         job.gtype, job.alloc = t, alloc
         job.anchor = self.now + delay
         job.rate = float(self.speeds.speed[job.profile, t])

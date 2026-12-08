@@ -15,7 +15,7 @@ target-version = "py312"
 extend-exclude = ["data", "dashboard"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "C90", "PL", "RUF"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C90", "PL", "RUF", "ARG", "BLE"]
 ignore = [
     "PLC0415",
     "PLR0912",
@@ -50,7 +50,7 @@ ignore_missing_imports = true
 
 [tool.vulture]
 paths = ["fleetsim", "tests"]
-min_confidence = 80
+min_confidence = 60
 
 [tool.importlinter]
 root_packages = ["fleetsim"]

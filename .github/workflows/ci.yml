@@ -57,6 +57,10 @@ jobs:
         run: mypy
       - name: Dead code
         run: vulture
+      - name: Duplicated code
+        run: |
+          pip install pylint==3.3.7
+          pylint --disable=all --enable=duplicate-code --fail-on=R0801 --min-similarity-lines=8 fleetsim
       - name: Module boundaries
         env:
           PYTHONPATH: .

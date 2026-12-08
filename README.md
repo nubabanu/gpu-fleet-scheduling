@@ -57,6 +57,8 @@ Each job has a fixed amount of work, measured in V100-seconds. On GPU type *t* i
 
 **GPU sharing.** Capacity is counted in percent of a GPU, as in the trace: a job may ask for 25% or 50% of a GPU, and several such jobs share one GPU. Requests of 100% or more take whole GPUs. A fractional request goes to the fullest GPU it still fits on (best fit), so whole GPUs stay free for jobs that need them. All parts of a job go on one GPU type.
 
+**Network delay, off unless asked.** `Simulator(..., network_delay=seconds)` stalls a job that is placed on more than one GPU for that many seconds before it makes progress, and pays the same stall again after a migration. The GPUs stay held during the stall. The default is 0: any free GPUs of one type, and no extra time. There is still no machine, NVLink or switch map, so the stall does not depend on which GPUs were chosen. The seconds are a structural option, not a measurement of Alibaba's network. The trace was not refit with them on, and the tables below are the default, with the delay left off. That includes the benchmark-speed comparison and the gamma 0.1 row of the sensitivity table.
+
 **Preemption with a checkpoint cost.** A running job can be paused, checkpointed and restored on a faster GPU. The move costs `c` seconds without progress. With `r` seconds of work left on the slow GPU (speed *s1*), moving to speed *s2* pays exactly when
 
 ```
@@ -323,8 +325,8 @@ So the headline is what type-aware placement gives jobs bound by GPU speed, as i
 - **The speed table is the whole game.** The trace never says how fast a job would have run elsewhere. The speeds come from benchmarks of a handful of models on 2019-2020 software, most jobs get a random job type, MISC is assumed to be K80-class, and the T4 is a chained estimate from a second source. The sensitivity table shows how far the answer moves, and the calibration shows that the trace's repeated jobs do not follow the table.
 - **The calibration is observational.** Runs of one key on different types were not assigned at random, so a difference in run time can come from the inputs or the host as well as from the GPU. It covers only the repeated jobs that ran on two types or more, not every job of the replay.
 - **Load.** At the trace's load, queueing is negligible and every type-aware policy reduces to "fastest free type". The policies that wait, price or move jobs matter only on the busier fleets, which are a what-if, not the trace.
-- **No topology.** Machines, NVLink, network, CPU and memory are ignored; a multi-GPU job may take any free GPUs of one type.
-- **No interference.** Jobs that share a GPU run at their own speed, as if alone. On a real shared GPU, tenants slow each other down.
+- **No topology.** Machines, NVLink, CPU and memory are ignored; a multi-GPU job may take any free GPUs of one type. The optional network delay above is one number of seconds for any placement that spans GPUs. It is off in every published run, and it is not a measurement of Alibaba's network.
+- **No interference.** Jobs that share a GPU run at their own speed, as if alone. On a real shared GPU, tenants slow each other down. The network delay does not change that: sharing a GPU adds no slowdown.
 - **Oracle knowledge.** `aware-wait` and the migration rule use each job's exact remaining work; a real scheduler has estimates. `aware-greedy` and `aware-lp` use only the speed table.
 - **Checkpoint cost** is one fixed number per run, not a function of model size.
 - **The blind baseline** picks a type at random in proportion to its free capacity. A blind scheduler that happens to fill new GPUs first would look better; `rank-greedy` is that scheduler.

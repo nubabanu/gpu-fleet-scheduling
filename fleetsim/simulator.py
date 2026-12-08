@@ -11,6 +11,12 @@ events at one instant are applied, the policy's `schedule` is called once; it ma
 A job carries its work in V100-seconds. On GPU type t it progresses at speed[profile, t] V100-seconds per
 second, so its finish time is known the moment it starts. A migration releases the old GPUs, takes the new
 ones and spends `cost` seconds restoring from a checkpoint before progress resumes at the new speed.
+
+`network_delay` (seconds, default 0) is an optional stall on top of that. When it is positive, a placement
+that uses more than one GPU waits that long with the GPUs held and no progress, and a migration pays it
+again after the checkpoint cost. The cluster still has no machine or switch map, so the stall is the same
+however the GPUs would have been cabled. It is a structural stand-in, not a measurement of the Alibaba
+trace's network. Leave it at 0 and every finish time matches the flat model the published results used.
 """
 
 from __future__ import annotations
@@ -20,7 +26,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from fleetsim.cluster import Allocation, Cluster, Demand, total
+from fleetsim.cluster import FULL, Allocation, Cluster, Demand, total
 from fleetsim.speeds import SpeedTable
 
 FINISH, ARRIVAL, SAMPLE = 0, 1, 2  # at equal times, finishes free capacity before arrivals ask for it
@@ -82,8 +88,10 @@ class Simulator:
         policy: Policy,
         window: tuple[float, float] | None = None,
         sample_every: float | None = None,
+        network_delay: float = 0.0,
     ):
         self.cluster, self.speeds, self.jobs, self.policy = cluster, speeds, jobs, policy
+        self.network_delay = network_delay
         self.window = window or (min(j.submit for j in jobs), max(j.submit for j in jobs))
         self.now = 0.0
         self.queue: list[Job] = []
@@ -128,6 +136,43 @@ class Simulator:
         left = job.remaining_at(self.now) if job.start is not None else job.work
         return float(left / self.speeds.speed[job.profile, t])
 
+    def stall_for(self, job: Job, t: int) -> float | None:
+        """Network stall if job were placed on type t now, or None if it does not fit."""
+        gpus = self.cluster.peek_gpus(job.demand, t)
+        if gpus is None:
+            return None
+        return self.network_delay if self.network_delay > 0.0 and gpus > 1 else 0.0
+
+    def min_stall(self, job: Job) -> float:
+        """Smallest network stall any placement of job can incur."""
+        return self.network_delay if self.network_delay > 0.0 and job.size > FULL else 0.0
+
+    def wait_finish(self, job: Job, t: int, run: float) -> float:
+        """Earliest expected finish on type t after running jobs release, including future placement stall."""
+        ends = sorted(
+            ((j.finish_time(), j.alloc) for j in self.running.values() if j.gtype == t and j.alloc is not None),
+            key=lambda pair: pair[0],
+        )
+        min_stall = self.min_stall(job)
+        released: list[Allocation] = []
+        best = math.inf
+        i = 0
+        while i < len(ends):
+            end_time = ends[i][0]
+            wait = max(0.0, end_time - self.now)
+            if wait + min_stall + run >= best:
+                break
+            while i < len(ends) and ends[i][0] == end_time:
+                released.append(ends[i][1])
+                i += 1
+            gpus = self.cluster.peek_gpus_after(job.demand, t, released)
+            if gpus is not None:
+                stall = self.network_delay if self.network_delay > 0.0 and gpus > 1 else 0.0
+                best = min(best, wait + stall + run)
+                if stall <= min_stall:
+                    break
+        return best
+
     def allowed(self, job: Job) -> range | tuple[int]:
         return (job.pinned,) if job.pinned is not None else range(self.cluster.n_types)
 
@@ -159,6 +204,10 @@ class Simulator:
         return True
 
     def _run_on(self, job: Job, t: int, alloc: Allocation, delay: float) -> None:
+        # A single GPU has nothing to wait on. The default is 0, so this adds nothing to the
+        # finish times of a run that did not ask for a stall.
+        if self.network_delay > 0.0 and len({gpu for gpu, _amount in alloc}) > 1:
+            delay += self.network_delay
         job.gtype, job.alloc = t, alloc
         job.anchor = self.now + delay
         job.rate = float(self.speeds.speed[job.profile, t])

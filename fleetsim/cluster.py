@@ -85,6 +85,26 @@ class Cluster:
         self._give_back(alloc)
         return True
 
+    def peek_gpus(self, demand: Demand, t: int) -> int | None:
+        """Number of distinct GPUs placing demand on type t would use, or None if it does not fit."""
+        alloc = self.place(demand, t)
+        if alloc is None:
+            return None
+        gpus = len({gpu for gpu, _amount in alloc})
+        self._give_back(alloc)
+        return gpus
+
+    def peek_gpus_after(self, demand: Demand, t: int, released: Sequence[Allocation]) -> int | None:
+        """Number of distinct GPUs placing demand on type t would use after `released` frees, or None."""
+        for alloc in released:
+            self._give_back(alloc)
+        try:
+            return self.peek_gpus(demand, t)
+        finally:
+            for alloc in reversed(released):
+                for gpu, amount in alloc:
+                    self._take(gpu, amount)
+
     def release(self, alloc: Allocation) -> None:
         self._give_back(alloc)
         for t in {self.gpu_type[gpu] for gpu, _ in alloc}:

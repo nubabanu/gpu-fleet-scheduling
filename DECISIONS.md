@@ -16,6 +16,10 @@ Fractional GPU requests (`< 100 %`) use best-fit over 99 integer free-capacity b
 
 `AwareLP` solves a HiGHS linear program maximising normalised fleet throughput subject to per-type capacity and per-profile demand, using the inequality dual marginals as GPU shadow prices (`net_value = norm_speed - price`) with a finite patience cap (`max_wait`). Comparing `aware-greedy`, `aware-wait`, and `aware-lp` isolates how much gain comes from per-job affinity alone versus holding fast GPUs back for high-gain workloads.
 
+### Optional network stall, off by default (`fleetsim/simulator.py`)
+
+A placement that uses two or more GPUs can wait `network_delay` seconds with those GPUs held and no progress, including again after a migration. The default is 0, which is the flat model the published results were run with, so `results/` was not regenerated and the trace was not refit. The number is chosen by the caller. The Alibaba trace does not record a fabric delay, and this one does not pretend to: it is the same for every spanning placement, with no machine or switch map. A single GPU pays nothing, because the trace duration of a job already includes its own start-up, and jobs that share a GPU still run at their own speed. Rejected: a delay on every job; a per-machine topology, which needs a machine map the replay does not have; replaying the trace at a non-zero delay and replacing the published comparisons.
+
 ## Checks and CI
 
 ### pre-commit runs the checks

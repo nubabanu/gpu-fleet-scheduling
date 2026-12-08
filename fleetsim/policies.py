@@ -160,14 +160,42 @@ class AwareWait(QueuePolicy):
         super().schedule(sim)
 
     def choose(self, sim: Simulator, job: Job) -> bool:
-        best_if_waiting = math.inf  # expected finish (from now) on a faster type that is busy now
+        if sim.network_delay <= 0.0:
+            best_if_waiting = math.inf  # expected finish (from now) on a faster type that is busy now
+            for t in fastest_first(sim, job):
+                run = sim.runtime(job, t)
+                if run >= best_if_waiting:
+                    return False
+                if sim.try_start(job, t):
+                    return True
+                best_if_waiting = min(best_if_waiting, self.expected_wait(sim, job, t) + run)
+            return False
+        return self._choose_with_delay(sim, job)
+
+    def _choose_with_delay(self, sim: Simulator, job: Job) -> bool:
+        min_stall = sim.min_stall(job)
+        best_if_waiting = math.inf
+        best_start = math.inf
+        best_type: int | None = None
         for t in fastest_first(sim, job):
             run = sim.runtime(job, t)
-            if run >= best_if_waiting:
-                return False
-            if sim.try_start(job, t):
-                return True
-            best_if_waiting = min(best_if_waiting, self.expected_wait(sim, job, t) + run)
+            if min_stall + run >= min(best_if_waiting, best_start):
+                break
+            stall: float | None = None
+            if job.tried.get(t) != sim.cluster.release_count[t]:
+                stall = sim.stall_for(job, t)
+                if stall is None:
+                    job.tried[t] = sim.cluster.release_count[t]
+            if stall is not None:
+                finish = stall + run
+                if finish < best_start:
+                    best_start, best_type = finish, t
+                if stall > min_stall:
+                    best_if_waiting = min(best_if_waiting, sim.wait_finish(job, t, run))
+            else:
+                best_if_waiting = min(best_if_waiting, sim.wait_finish(job, t, run))
+        if best_type is not None and best_start < best_if_waiting:
+            return sim.try_start(job, best_type)
         return False
 
     def expected_wait(self, sim: Simulator, job: Job, t: int) -> float:
@@ -263,6 +291,10 @@ class Migrating:
             return
         self.last = sim.now
         for job, t in self.candidates(sim):
+            if self.cost_aware and sim.network_delay > 0.0 and job.gtype is not None:
+                stall = sim.stall_for(job, t)
+                if stall is None or sim.runtime(job, job.gtype) <= self.cost + stall + sim.runtime(job, t):
+                    continue
             sim.migrate(job, t, self.cost)
 
     def candidates(self, sim: Simulator) -> Iterable[tuple[Job, int]]:
@@ -272,15 +304,28 @@ class Migrating:
             if job.pinned is not None or job.anchor > sim.now or job.gtype is None:
                 continue  # pinned, or still restoring from the last move
             here = sim.runtime(job, job.gtype)
+            best: tuple[float, int] | None = None
             for t in fastest_first(sim, job):
                 if speed[job.profile, t] <= speed[job.profile, job.gtype]:
                     break
                 if sim.cluster.free_total[t] < job.size:
                     continue
-                gain = here - (self.cost + sim.runtime(job, t))
-                if gain > 0 or not self.cost_aware:
-                    moves.append((gain, job.id, job, t))
+                if sim.network_delay > 0.0:
+                    stall = sim.stall_for(job, t)
+                    if stall is None:
+                        continue
+                else:
+                    stall = 0.0
+                gain = here - (self.cost + stall + sim.runtime(job, t))
+                if not self.cost_aware:
+                    best = (gain, t)
                     break
+                if gain > 0 and (best is None or gain > best[0]):
+                    best = (gain, t)
+                    if sim.network_delay <= 0.0:
+                        break
+            if best is not None:
+                moves.append((best[0], job.id, job, best[1]))
         for _, _, job, t in sorted(moves, key=lambda m: (-m[0], m[1])):
             if sim.cluster.free_total[t] >= job.size:
                 yield job, t

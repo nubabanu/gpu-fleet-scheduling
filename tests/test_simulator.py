@@ -188,3 +188,28 @@ def test_sharing_slowdown_scales_with_three_cotenants_and_migration() -> None:
     ).run()
     assert a2.migrations == 1 and a2.gtype == 1 and a2.end == pytest.approx(120.0)
     assert b2.migrations == 0 and b2.gtype == 0 and b2.end == pytest.approx(210.0)
+
+
+def test_sample_counts_blocked_jobs_past_the_old_queue_limit() -> None:
+    """A blocked job after the first 2000 queued jobs is still counted.
+
+    The sampler used to walk only queue[:2000]. Omitting that tail must fail this test.
+    """
+    old_limit = 2000
+    cluster = Cluster([2])
+    # 75% on each GPU: 50% free in total, and no GPU has 40% left, so a 40% job is blocked.
+    assert cluster.place(((1, 75),), 0) is not None
+    assert cluster.place(((1, 75),), 0) is not None
+    blocked = ((1, 40),)
+    too_big = ((1, 100),)
+    tail = Job(old_limit, 0.0, 1.0, blocked)
+    assert tail.size <= cluster.free_total[0]
+    assert cluster.fits(tail.demand, 0) is False
+    speeds = SpeedTable(("p",), ("p",), np.ones((1, 1)))
+    sim = Simulator(cluster, speeds, [], BlindFifo(0), window=(0.0, 1.0))
+    sim.queue.append(Job(0, 0.0, 1.0, blocked))
+    sim.queue.extend(Job(i, 0.0, 1.0, too_big) for i in range(1, old_limit))
+    sim.queue.append(tail)
+    sim._sample()
+    assert sim.samples[-1].queued == old_limit + 1
+    assert sim.samples[-1].blocked == 2

@@ -339,7 +339,7 @@ class Simulator:
     def _sample(self) -> None:
         c = self.cluster
         blocked = 0
-        for job in self.queue[:2000]:
+        for job in self.queue:
             types = self.allowed(job)
             if any(job.size <= c.free_total[t] for t in types) and not any(c.fits(job.demand, t) for t in types):
                 blocked += 1

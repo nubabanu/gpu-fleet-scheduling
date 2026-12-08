@@ -147,6 +147,32 @@ class Simulator:
         """Smallest network stall any placement of job can incur."""
         return self.network_delay if self.network_delay > 0.0 and job.size > FULL else 0.0
 
+    def wait_finish(self, job: Job, t: int, run: float) -> float:
+        """Earliest expected finish on type t after running jobs release, including future placement stall."""
+        ends = sorted(
+            ((j.finish_time(), j.alloc) for j in self.running.values() if j.gtype == t and j.alloc is not None),
+            key=lambda pair: pair[0],
+        )
+        min_stall = self.min_stall(job)
+        released: list[Allocation] = []
+        best = math.inf
+        i = 0
+        while i < len(ends):
+            end_time = ends[i][0]
+            wait = max(0.0, end_time - self.now)
+            if wait + min_stall + run >= best:
+                break
+            while i < len(ends) and ends[i][0] == end_time:
+                released.append(ends[i][1])
+                i += 1
+            gpus = self.cluster.peek_gpus_after(job.demand, t, released)
+            if gpus is not None:
+                stall = self.network_delay if self.network_delay > 0.0 and gpus > 1 else 0.0
+                best = min(best, wait + stall + run)
+                if stall <= min_stall:
+                    break
+        return best
+
     def allowed(self, job: Job) -> range | tuple[int]:
         return (job.pinned,) if job.pinned is not None else range(self.cluster.n_types)
 

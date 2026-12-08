@@ -190,8 +190,10 @@ class AwareWait(QueuePolicy):
                 finish = stall + run
                 if finish < best_start:
                     best_start, best_type = finish, t
+                if stall > min_stall:
+                    best_if_waiting = min(best_if_waiting, sim.wait_finish(job, t, run))
             else:
-                best_if_waiting = min(best_if_waiting, self.expected_wait(sim, job, t) + min_stall + run)
+                best_if_waiting = min(best_if_waiting, sim.wait_finish(job, t, run))
         if best_type is not None and best_start < best_if_waiting:
             return sim.try_start(job, best_type)
         return False

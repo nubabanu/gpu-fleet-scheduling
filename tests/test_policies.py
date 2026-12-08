@@ -86,6 +86,23 @@ def test_wait_policy_counts_network_delay_when_choosing_placement() -> None:
         Cluster([2, 2]), speeds, [short_blocker, span2], AwareWait(), window=(0.0, 1.0), network_delay=100.0
     ).run()
     assert span2.gtype == 1 and span2.start == pytest.approx(6.0) and span2.end == pytest.approx(116.0)
+    # Waiting for a slow-type release that still leaves ((2, 40),) spread across two GPUs pays the
+    # full 100 s stall there too (finish at t = 169 vs starting now on type 1 and finishing at 111).
+    slow_hold0 = Job(0, 0.0, 100.0, ((1, 60),), pinned=0)
+    slow_hold1 = Job(1, 0.0, 100.0, ((1, 60),), pinned=0)
+    slow_release = Job(2, 0.0, 25.0, ((1, 40),), pinned=0)  # ends at t = 50
+    fast_hold0 = Job(3, 0.0, 200.0, ((1, 60),), pinned=1)
+    fast_hold1 = Job(4, 0.0, 200.0, ((1, 60),), pinned=1)
+    arrive = Job(5, 1.0, 10.0, ((2, 40),))
+    Simulator(
+        Cluster([2, 2]),
+        speeds,
+        [slow_hold0, slow_hold1, slow_release, fast_hold0, fast_hold1, arrive],
+        AwareWait(),
+        window=(0.0, 1.0),
+        network_delay=100.0,
+    ).run()
+    assert arrive.gtype == 1 and arrive.start == pytest.approx(1.0) and arrive.end == pytest.approx(111.0)
 
 
 def test_lp_prices_send_the_job_that_gains_least_to_the_slow_type() -> None:

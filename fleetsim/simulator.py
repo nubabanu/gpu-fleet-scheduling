@@ -26,7 +26,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from fleetsim.cluster import Allocation, Cluster, Demand, total
+from fleetsim.cluster import FULL, Allocation, Cluster, Demand, total
 from fleetsim.speeds import SpeedTable
 
 FINISH, ARRIVAL, SAMPLE = 0, 1, 2  # at equal times, finishes free capacity before arrivals ask for it
@@ -135,6 +135,17 @@ class Simulator:
         """Seconds the job still needs on type t, if it ran there from now on."""
         left = job.remaining_at(self.now) if job.start is not None else job.work
         return float(left / self.speeds.speed[job.profile, t])
+
+    def stall_for(self, job: Job, t: int) -> float | None:
+        """Network stall if job were placed on type t now, or None if it does not fit."""
+        gpus = self.cluster.peek_gpus(job.demand, t)
+        if gpus is None:
+            return None
+        return self.network_delay if self.network_delay > 0.0 and gpus > 1 else 0.0
+
+    def min_stall(self, job: Job) -> float:
+        """Smallest network stall any placement of job can incur."""
+        return self.network_delay if self.network_delay > 0.0 and job.size > FULL else 0.0
 
     def allowed(self, job: Job) -> range | tuple[int]:
         return (job.pinned,) if job.pinned is not None else range(self.cluster.n_types)

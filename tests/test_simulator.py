@@ -94,3 +94,19 @@ def test_cost_aware_migration_skips_moves_that_do_not_pay() -> None:
     always = Migrating(AwareGreedy(), cost=60.0, cost_aware=False, every=0.0)
     Simulator(Cluster([1, 1]), two_types(), [b2, a2], always, window=(0.0, 1.0)).run()
     assert a2.migrations == 1 and a2.end == pytest.approx(390.0 + 60.0 + 2.5)  # later than staying
+
+
+def test_cost_aware_migration_counts_network_delay_on_multi_gpu_moves() -> None:
+    # At t = 35 the blocker frees type 1. Job A has 5 work left (20 s on type 0); moving costs
+    # 5 s checkpoint + 15 s network_delay + 5 s runtime = 25 s, so cost-aware migration stays put.
+    b = Job(0, 0.0, 20.0, ((2, 100),))
+    a = Job(1, 0.0, 10.0, ((2, 100),))
+    policy = Migrating(AwareGreedy(), cost=5.0, every=0.0)
+    Simulator(Cluster([2, 2]), two_types(), [b, a], policy, window=(0.0, 1.0), network_delay=15.0).run()
+    assert a.migrations == 0 and a.gtype == 0 and a.end == pytest.approx(55.0)
+    # With 10 work left at t = 35 (40 s on type 0 vs 5 + 15 + 10 = 30 s after moving), the move pays.
+    b2 = Job(0, 0.0, 20.0, ((2, 100),))
+    a2 = Job(1, 0.0, 15.0, ((2, 100),))
+    policy2 = Migrating(AwareGreedy(), cost=5.0, every=0.0)
+    Simulator(Cluster([2, 2]), two_types(), [b2, a2], policy2, window=(0.0, 1.0), network_delay=15.0).run()
+    assert a2.migrations == 1 and a2.gtype == 1 and a2.end == pytest.approx(65.0)

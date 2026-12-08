@@ -66,6 +66,28 @@ def test_wait_policy_waits_for_a_busy_fast_gpu_when_that_finishes_sooner() -> No
     assert job2.gtype == 0 and job2.start == pytest.approx(1.0)  # waiting 499 s would not pay
 
 
+def test_wait_policy_counts_network_delay_when_choosing_placement() -> None:
+    speeds = table([[0.5, 1.0]])
+    # Each fast GPU is 60 % occupied, so ((2, 40),) must span two fast GPUs and pay the 100 s stall,
+    # while the empty slow GPU fits both instances on one GPU and finishes at t = 21 instead of 111.
+    p0 = Job(0, 0.0, 500.0, ((1, 60),), pinned=1)
+    p1 = Job(1, 0.0, 500.0, ((1, 60),), pinned=1)
+    job = Job(2, 1.0, 10.0, ((2, 40),))
+    Simulator(Cluster([1, 2]), speeds, [p0, p1, job], AwareWait(), window=(0.0, 1.0), network_delay=100.0).run()
+    assert job.gtype == 0 and job.end == pytest.approx(21.0)
+    # A two-GPU job pays the stall on either type, so start-vs-wait still compares full finish times.
+    blocker = Job(0, 0.0, 16.0, ((1, 100),), pinned=1)
+    span = Job(1, 1.0, 10.0, ((2, 100),))
+    Simulator(Cluster([2, 2]), speeds, [blocker, span], AwareWait(), window=(0.0, 1.0), network_delay=100.0).run()
+    assert span.gtype == 0 and span.end == pytest.approx(121.0)  # starting now (120 s) beats waiting (125 s)
+    short_blocker = Job(0, 0.0, 6.0, ((1, 100),), pinned=1)
+    span2 = Job(1, 1.0, 10.0, ((2, 100),))
+    Simulator(
+        Cluster([2, 2]), speeds, [short_blocker, span2], AwareWait(), window=(0.0, 1.0), network_delay=100.0
+    ).run()
+    assert span2.gtype == 1 and span2.start == pytest.approx(6.0) and span2.end == pytest.approx(116.0)
+
+
 def test_lp_prices_send_the_job_that_gains_least_to_the_slow_type() -> None:
     # profile 0 gains 10x from type 1, profile 1 only 1.25x; one fast GPU, one slow GPU
     speeds = table([[0.1, 1.0], [0.8, 1.0]])

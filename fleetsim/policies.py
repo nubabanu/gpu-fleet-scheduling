@@ -151,14 +151,6 @@ class AwareWait(QueuePolicy):
     name = "aware-wait"
     rescan_every = 60.0
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._finishes: dict[int, tuple[list[float], list[int]]] = {}
-
-    def schedule(self, sim: Simulator) -> None:
-        self._finishes.clear()
-        super().schedule(sim)
-
     def choose(self, sim: Simulator, job: Job) -> bool:
         if sim.network_delay <= 0.0 and sim.sharing_slowdown <= 0.0:
             best_if_waiting = math.inf  # expected finish (from now) on a faster type that is busy now
@@ -201,11 +193,8 @@ class AwareWait(QueuePolicy):
 
     def expected_wait(self, sim: Simulator, job: Job, t: int) -> float:
         """When enough capacity frees up on t, from the running jobs' finish times (ignores the queue)."""
-        if t not in self._finishes:
-            ends = sorted((j.finish_time(), j.size) for j in sim.running.values() if j.gtype == t)
-            times, cumulative = [e for e, _ in ends], list(np.cumsum([s for _, s in ends]))
-            self._finishes[t] = (times, cumulative)
-        times, cumulative = self._finishes[t]
+        ends = sorted((j.finish_time(), j.size) for j in sim.running.values() if j.gtype == t)
+        times, cumulative = [e for e, _ in ends], list(np.cumsum([s for _, s in ends]))
         short = job.size - sim.cluster.free_total[t]
         i = bisect.bisect_left(cumulative, short)
         return max(0.0, times[i] - sim.now) if i < len(times) else math.inf

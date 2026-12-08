@@ -140,3 +140,26 @@ def test_wait_policy_counts_sharing_slowdown_when_choosing_placement() -> None:
         Cluster([1, 1]), speeds, [short_tenant, waiter], AwareWait(), window=(0.0, 1.0), sharing_slowdown=0.5
     ).run()
     assert waiter.gtype == 1 and waiter.start == pytest.approx(2.0) and waiter.end == pytest.approx(12.0)
+
+
+def test_expected_wait_includes_a_job_that_started_after_the_first_look() -> None:
+    speeds = table([[1.0]])
+    policy = AwareWait()
+    sim = Simulator(Cluster([1]), speeds, [], policy, window=(0.0, 1.0))
+    sim.now = 0.0
+    sim.cluster.free_total[0] = 0
+    ask = Job(2, 0.0, 10.0, ((1, 30),))
+    early = Job(0, 0.0, 10.0, ((1, 20),))
+    early.gtype = 0
+    early.remaining = 10.0
+    early.rate = 1.0
+    early.anchor = 0.0
+    sim.running[early.id] = early
+    assert policy.expected_wait(sim, ask, 0) == float("inf")
+    later = Job(1, 0.0, 10.0, ((1, 20),))
+    later.gtype = 0
+    later.remaining = 90.0
+    later.rate = 1.0
+    later.anchor = 0.0
+    sim.running[later.id] = later
+    assert policy.expected_wait(sim, ask, 0) == pytest.approx(90.0)

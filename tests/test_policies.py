@@ -140,3 +140,37 @@ def test_wait_policy_counts_sharing_slowdown_when_choosing_placement() -> None:
         Cluster([1, 1]), speeds, [short_tenant, waiter], AwareWait(), window=(0.0, 1.0), sharing_slowdown=0.5
     ).run()
     assert waiter.gtype == 1 and waiter.start == pytest.approx(2.0) and waiter.end == pytest.approx(12.0)
+
+
+def test_wait_policy_refreshes_finish_cache_after_same_scan_placement() -> None:
+    speeds = table([[0.1, 1.0]])  # type 1 is ten times faster
+    # One fast GPU is busy until t = 500; the second fast GPU is free when three jobs arrive at t = 1.
+    # `large` populates _finishes[1] with only `blocker`; `short` then takes the free fast GPU and
+    # finishes at t = 3; `later` in the same scan must see `short` in _finishes[1] and wait until t = 3
+    # instead of falling back to slow type 0 (which would finish at t = 101).
+    blocker = Job(0, 0.0, 500.0, ((1, 100),), pinned=1)
+    large = Job(1, 1.0, 10.0, ((2, 100),))
+    short = Job(2, 1.0, 2.0, ((1, 100),))
+    later = Job(3, 1.0, 10.0, ((1, 100),))
+    run([1, 2], speeds, [blocker, large, short, later], AwareWait())
+    assert short.gtype == 1 and short.start == pytest.approx(1.0)
+    assert later.gtype == 1 and later.start == pytest.approx(3.0) and later.end == pytest.approx(13.0)
+
+    # Also verify expected_wait directly after a same-scan placement whose finish time is later than
+    # the previously cached job: stale prefix sums would miss the newly placed job's capacity and
+    # return inf for a two-GPU waiter instead of waiting until both fast GPUs finish.
+    policy = AwareWait()
+    blocker2 = Job(0, 0.0, 5.0, ((1, 100),), pinned=1)
+    large2 = Job(1, 1.0, 10.0, ((2, 100),))
+    medium = Job(2, 1.0, 20.0, ((1, 100),))
+    two_gpu = Job(3, 1.0, 10.0, ((2, 100),))
+    sim = Simulator(Cluster([1, 2]), speeds, [blocker2], policy, window=(0.0, 1.0))
+    sim.now = 0.0
+    sim.queue.append(blocker2)
+    assert sim.try_start(blocker2, 1)
+    sim.now = 1.0
+    sim.queue.extend([large2, medium, two_gpu])
+    sim.fresh.extend([large2, medium, two_gpu])
+    policy.schedule(sim)
+    assert medium.gtype == 1 and medium.start == pytest.approx(1.0)
+    assert policy.expected_wait(sim, two_gpu, 1) == pytest.approx(20.0)

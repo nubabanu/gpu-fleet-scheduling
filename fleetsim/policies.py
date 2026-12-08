@@ -167,6 +167,7 @@ class AwareWait(QueuePolicy):
                 if run >= best_if_waiting:
                     return False
                 if sim.try_start(job, t):
+                    self._finishes.pop(t, None)
                     return True
                 best_if_waiting = min(best_if_waiting, self.expected_wait(sim, job, t) + run)
             return False
@@ -195,8 +196,9 @@ class AwareWait(QueuePolicy):
                     best_if_waiting = min(best_if_waiting, sim.wait_finish(job, t, solo_run))
             else:
                 best_if_waiting = min(best_if_waiting, sim.wait_finish(job, t, solo_run))
-        if best_type is not None and best_start < best_if_waiting:
-            return sim.try_start(job, best_type)
+        if best_type is not None and best_start < best_if_waiting and sim.try_start(job, best_type):
+            self._finishes.pop(best_type, None)
+            return True
         return False
 
     def expected_wait(self, sim: Simulator, job: Job, t: int) -> float:

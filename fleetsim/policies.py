@@ -160,7 +160,7 @@ class AwareWait(QueuePolicy):
         super().schedule(sim)
 
     def choose(self, sim: Simulator, job: Job) -> bool:
-        if sim.network_delay <= 0.0:
+        if sim.network_delay <= 0.0 and sim.sharing_slowdown <= 0.0:
             best_if_waiting = math.inf  # expected finish (from now) on a faster type that is busy now
             for t in fastest_first(sim, job):
                 run = sim.runtime(job, t)
@@ -170,16 +170,16 @@ class AwareWait(QueuePolicy):
                     return True
                 best_if_waiting = min(best_if_waiting, self.expected_wait(sim, job, t) + run)
             return False
-        return self._choose_with_delay(sim, job)
+        return self._choose_with_penalties(sim, job)
 
-    def _choose_with_delay(self, sim: Simulator, job: Job) -> bool:
+    def _choose_with_penalties(self, sim: Simulator, job: Job) -> bool:
         min_stall = sim.min_stall(job)
         best_if_waiting = math.inf
         best_start = math.inf
         best_type: int | None = None
         for t in fastest_first(sim, job):
-            run = sim.runtime(job, t)
-            if min_stall + run >= min(best_if_waiting, best_start):
+            solo_run = sim.solo_runtime(job, t)
+            if min_stall + solo_run >= min(best_if_waiting, best_start):
                 break
             stall: float | None = None
             if job.tried.get(t) != sim.cluster.release_count[t]:
@@ -187,13 +187,14 @@ class AwareWait(QueuePolicy):
                 if stall is None:
                     job.tried[t] = sim.cluster.release_count[t]
             if stall is not None:
+                run = sim.runtime(job, t)
                 finish = stall + run
                 if finish < best_start:
                     best_start, best_type = finish, t
-                if stall > min_stall:
-                    best_if_waiting = min(best_if_waiting, sim.wait_finish(job, t, run))
+                if stall > min_stall or run > solo_run:
+                    best_if_waiting = min(best_if_waiting, sim.wait_finish(job, t, solo_run))
             else:
-                best_if_waiting = min(best_if_waiting, sim.wait_finish(job, t, run))
+                best_if_waiting = min(best_if_waiting, sim.wait_finish(job, t, solo_run))
         if best_type is not None and best_start < best_if_waiting:
             return sim.try_start(job, best_type)
         return False
@@ -291,7 +292,7 @@ class Migrating:
             return
         self.last = sim.now
         for job, t in self.candidates(sim):
-            if self.cost_aware and sim.network_delay > 0.0 and job.gtype is not None:
+            if self.cost_aware and (sim.network_delay > 0.0 or sim.sharing_slowdown > 0.0) and job.gtype is not None:
                 stall = sim.stall_for(job, t)
                 if stall is None or sim.runtime(job, job.gtype) <= self.cost + stall + sim.runtime(job, t):
                     continue
@@ -322,7 +323,7 @@ class Migrating:
                     break
                 if gain > 0 and (best is None or gain > best[0]):
                     best = (gain, t)
-                    if sim.network_delay <= 0.0:
+                    if sim.network_delay <= 0.0 and sim.sharing_slowdown <= 0.0:
                         break
             if best is not None:
                 moves.append((best[0], job.id, job, best[1]))

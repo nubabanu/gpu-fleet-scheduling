@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Zuhal Karadavut
 
 import heapq
+import logging
 
 import numpy as np
 import pytest
@@ -110,3 +111,80 @@ def test_cost_aware_migration_counts_network_delay_on_multi_gpu_moves() -> None:
     policy2 = Migrating(AwareGreedy(), cost=5.0, every=0.0)
     Simulator(Cluster([2, 2]), two_types(), [b2, a2], policy2, window=(0.0, 1.0), network_delay=15.0).run()
     assert a2.migrations == 1 and a2.gtype == 1 and a2.end == pytest.approx(65.0)
+
+
+def test_sharing_slowdown_defaults_off_and_warns_once_when_isolated(caplog: pytest.LogCaptureFixture) -> None:
+    speeds = SpeedTable(("p",), ("p",), np.ones((1, 1)))
+    jobs = [
+        Job(0, 0.0, 100.0, ((1, 30),)),
+        Job(1, 10.0, 100.0, ((1, 30),)),
+        Job(2, 20.0, 100.0, ((1, 30),)),
+    ]
+    with caplog.at_level(logging.WARNING, logger="fleetsim.simulator"):
+        sim = Simulator(Cluster([1]), speeds, jobs, AwareGreedy(), window=(0.0, 1.0)).run()
+    assert [j.end for j in jobs] == [pytest.approx(100.0), pytest.approx(110.0), pytest.approx(120.0)]
+    assert sim.shared_gpu_placements == 2
+    assert len(caplog.records) == 1
+    assert "isolated" in caplog.records[0].message
+
+    with pytest.raises(ValueError, match="non-negative"):
+        Simulator(Cluster([1]), speeds, [], AwareGreedy(), window=(0.0, 1.0), sharing_slowdown=-0.1)
+
+
+def test_sharing_slowdown_recomputes_rates_as_cotenants_join_and_leave(caplog: pytest.LogCaptureFixture) -> None:
+    speeds = SpeedTable(("p",), ("p",), np.ones((1, 1)))
+    # Job A runs solo for [0, 20] (20 work done, 80 left). At t = 20 job B joins the same GPU,
+    # cutting both rates to 1 / (1 + 0.5) = 2/3. B finishes its 40 work at t = 20 + 60 = 80,
+    # during which A completes 40 work (40 left). A then resumes solo at rate 1 and finishes at 120.
+    a = Job(0, 0.0, 100.0, ((1, 50),))
+    b = Job(1, 20.0, 40.0, ((1, 50),))
+    with caplog.at_level(logging.WARNING, logger="fleetsim.simulator"):
+        sim = Simulator(Cluster([1]), speeds, [a, b], AwareGreedy(), window=(0.0, 1.0), sharing_slowdown=0.5).run()
+    assert b.end == pytest.approx(80.0)
+    assert a.end == pytest.approx(120.0)
+    assert sim.shared_gpu_placements == 1
+    assert len(caplog.records) == 0
+
+    # A solo fractional job is never slowed down.
+    alone = Job(0, 0.0, 100.0, ((1, 50),))
+    sim_alone = Simulator(Cluster([1]), speeds, [alone], AwareGreedy(), window=(0.0, 1.0), sharing_slowdown=0.5).run()
+    assert alone.end == pytest.approx(100.0)
+    assert sim_alone.shared_gpu_placements == 0
+
+
+def test_sharing_slowdown_scales_with_three_cotenants_and_migration() -> None:
+    # Three co-located jobs with sharing_slowdown=0.5 run at rate 1 / (1 + 0.5 * 2) = 0.5.
+    speeds = SpeedTable(("p",), ("p",), np.ones((1, 1)))
+    three = [Job(i, 0.0, 30.0, ((1, 30),)) for i in range(3)]
+    sim = Simulator(Cluster([1]), speeds, three, AwareGreedy(), window=(0.0, 1.0), sharing_slowdown=0.5).run()
+    assert all(j.end == pytest.approx(60.0) for j in three)
+    assert sim.shared_gpu_placements == 2
+
+    # Two fractional jobs share slow type 0 (speed 0.5, sharing_slowdown=1.0 -> rate 0.25 each)
+    # while a blocker holds fast type 1 (speed 1.0) until t = 20. At t = 20 job 0 migrates to
+    # type 1 (5 s restore); job 1 stays on type 0 because sharing type 1 would also run at 0.5,
+    # and its solo rate on type 0 immediately rebounds to 0.5.
+    # Both did 20 * 0.25 = 5 work by t = 20 (95 left).
+    # Job 0 finishes on type 1 at 20 + 5 + 95 / 1.0 = 120.
+    # By t = 120 job 1 has done 100 * 0.5 = 50 work (45 left), then moves to now-free type 1
+    # and finishes at 120 + 5 + 45 / 1.0 = 170.
+    a = Job(0, 0.0, 100.0, ((1, 50),))
+    b = Job(1, 0.0, 100.0, ((1, 50),))
+    blocker = Job(2, 0.0, 20.0, ((1, 100),))
+    policy = Migrating(AwareGreedy(), cost=5.0, every=0.0)
+    Simulator(
+        Cluster([1, 1]), two_types(slow=0.5), [blocker, a, b], policy, window=(0.0, 1.0), sharing_slowdown=1.0
+    ).run()
+    assert a.migrations == 1 and a.gtype == 1 and a.end == pytest.approx(120.0)
+    assert b.migrations == 1 and b.gtype == 1 and b.end == pytest.approx(170.0)
+
+    # With job 1 pinned to type 0, it stays solo on type 0 from t = 20 onward and finishes at 210.
+    a2 = Job(0, 0.0, 100.0, ((1, 50),))
+    b2 = Job(1, 0.0, 100.0, ((1, 50),), pinned=0)
+    blocker2 = Job(2, 0.0, 20.0, ((1, 100),))
+    policy2 = Migrating(AwareGreedy(), cost=5.0, every=0.0)
+    Simulator(
+        Cluster([1, 1]), two_types(slow=0.5), [blocker2, a2, b2], policy2, window=(0.0, 1.0), sharing_slowdown=1.0
+    ).run()
+    assert a2.migrations == 1 and a2.gtype == 1 and a2.end == pytest.approx(120.0)
+    assert b2.migrations == 0 and b2.gtype == 0 and b2.end == pytest.approx(210.0)

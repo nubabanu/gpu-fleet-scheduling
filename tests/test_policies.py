@@ -115,3 +115,28 @@ def test_lp_prices_send_the_job_that_gains_least_to_the_slow_type() -> None:
     greedy_low, greedy_high = Job(0, 0.0, 10.0, ((1, 100),), profile=1), Job(1, 0.0, 10.0, ((1, 100),), profile=0)
     run([1, 1], speeds, [greedy_low, greedy_high], AwareGreedy())
     assert (greedy_low.gtype, greedy_high.gtype) == (1, 0)  # first come takes the fast GPU
+
+
+def test_wait_policy_counts_sharing_slowdown_when_choosing_placement() -> None:
+    # Type 1 (speed 1.0) already holds a long 50% tenant; type 0 (speed 0.8) is empty.
+    # With sharing_slowdown=0.5, sharing type 1 runs at 1/1.5 = 0.667 (15 s) while solo type 0
+    # runs at 0.8 (12.5 s), so AwareWait chooses type 0. At sharing_slowdown=0.0 it chooses type 1.
+    speeds = table([[0.8, 1.0]])
+    tenant = Job(0, 0.0, 500.0, ((1, 50),), pinned=1)
+    arrive = Job(1, 1.0, 10.0, ((1, 50),))
+    Simulator(Cluster([1, 1]), speeds, [tenant, arrive], AwareWait(), window=(0.0, 1.0), sharing_slowdown=0.5).run()
+    assert arrive.gtype == 0 and arrive.end == pytest.approx(13.5)
+
+    tenant0 = Job(0, 0.0, 500.0, ((1, 50),), pinned=1)
+    arrive0 = Job(1, 1.0, 10.0, ((1, 50),))
+    Simulator(Cluster([1, 1]), speeds, [tenant0, arrive0], AwareWait(), window=(0.0, 1.0), sharing_slowdown=0.0).run()
+    assert arrive0.gtype == 1 and arrive0.end == pytest.approx(11.0)
+
+    # When the tenant on fast type 1 finishes soon (at t = 2), waiting 1 s for solo type 1
+    # (finish at 2 + 10 = 12) beats both sharing type 1 now (1 + 15 = 16) and solo type 0 (1 + 12.5 = 13.5).
+    short_tenant = Job(0, 0.0, 2.0, ((1, 50),), pinned=1)
+    waiter = Job(1, 1.0, 10.0, ((1, 50),))
+    Simulator(
+        Cluster([1, 1]), speeds, [short_tenant, waiter], AwareWait(), window=(0.0, 1.0), sharing_slowdown=0.5
+    ).run()
+    assert waiter.gtype == 1 and waiter.start == pytest.approx(2.0) and waiter.end == pytest.approx(12.0)

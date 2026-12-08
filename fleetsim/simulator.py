@@ -17,17 +17,26 @@ that uses more than one GPU waits that long with the GPUs held and no progress, 
 again after the checkpoint cost. The cluster still has no machine or switch map, so the stall is the same
 however the GPUs would have been cabled. It is a structural stand-in, not a measurement of the Alibaba
 trace's network. Leave it at 0 and every finish time matches the flat model the published results used.
+
+`sharing_slowdown` (default 0) is an optional same-GPU contention factor. When it is positive and `k`
+distinct jobs share a job's most contended GPU, that job runs at `speed / (1 + sharing_slowdown * (k - 1))`,
+and co-tenants on that GPU have their remaining work checkpointed and finish events rescheduled whenever
+another job joins or leaves. When left at 0, shared placements are counted in `shared_gpu_placements` and
+logged once as isolated so default replays stay identical to the published results.
 """
 
 from __future__ import annotations
 
 import heapq
+import logging
 import math
 from dataclasses import dataclass, field
 from typing import Protocol
 
 from fleetsim.cluster import FULL, Allocation, Cluster, Demand, total
 from fleetsim.speeds import SpeedTable
+
+logger = logging.getLogger(__name__)
 
 FINISH, ARRIVAL, SAMPLE = 0, 1, 2  # at equal times, finishes free capacity before arrivals ask for it
 
@@ -50,7 +59,7 @@ class Job:
     anchor: float = 0.0  # progress at `rate` starts here (after any restore delay)
     rate: float = 0.0
     migrations: int = 0
-    version: int = 0  # bumped on migration so the stale finish event is ignored
+    version: int = 0  # bumped on migration or rate change so the stale finish event is ignored
     tried: dict[int, int] = field(default_factory=dict)  # type -> release_count when it last failed
     size: int = field(init=False)  # capacity the job takes, in percent of a GPU
 
@@ -89,9 +98,16 @@ class Simulator:
         window: tuple[float, float] | None = None,
         sample_every: float | None = None,
         network_delay: float = 0.0,
+        sharing_slowdown: float = 0.0,
     ):
+        if sharing_slowdown < 0.0:
+            raise ValueError("sharing_slowdown must be non-negative")
         self.cluster, self.speeds, self.jobs, self.policy = cluster, speeds, jobs, policy
         self.network_delay = network_delay
+        self.sharing_slowdown = sharing_slowdown
+        self.shared_gpu_placements = 0
+        self._gpu_jobs: dict[int, set[int]] = {}
+        self._warned_isolated_sharing = False
         self.window = window or (min(j.submit for j in jobs), max(j.submit for j in jobs))
         self.now = 0.0
         self.queue: list[Job] = []
@@ -131,10 +147,23 @@ class Simulator:
                 self.policy.schedule(self)
         return self
 
-    def runtime(self, job: Job, t: int) -> float:
-        """Seconds the job still needs on type t, if it ran there from now on."""
-        left = job.remaining_at(self.now) if job.start is not None else job.work
+    def solo_runtime(self, job: Job, t: int) -> float:
+        """Seconds the job still needs on type t if it ran alone there from now on."""
+        left = max(0.0, job.remaining_at(self.now)) if job.start is not None else job.work
         return float(left / self.speeds.speed[job.profile, t])
+
+    def runtime(self, job: Job, t: int) -> float:
+        """Seconds the job still needs on type t from now on, accounting for sharing when enabled."""
+        left = max(0.0, job.remaining_at(self.now)) if job.start is not None else job.work
+        if self.sharing_slowdown > 0.0 and job.start is not None and job.gtype == t and job.rate > 0.0:
+            return float(left / job.rate)
+        solo = float(self.speeds.speed[job.profile, t])
+        if self.sharing_slowdown > 0.0:
+            gpus = self.cluster.peek_gpu_ids(job.demand, t)
+            if gpus is not None:
+                peers = max(len(self._gpu_jobs.get(gpu, ())) + 1 for gpu in gpus)
+                return float(left * self._sharing_factor(peers) / solo)
+        return float(left / solo)
 
     def stall_for(self, job: Job, t: int) -> float | None:
         """Network stall if job were placed on type t now, or None if it does not fit."""
@@ -148,13 +177,14 @@ class Simulator:
         return self.network_delay if self.network_delay > 0.0 and job.size > FULL else 0.0
 
     def wait_finish(self, job: Job, t: int, run: float) -> float:
-        """Earliest expected finish on type t after running jobs release, including future placement stall."""
+        """Earliest expected finish on type t after running jobs release, including stall and sharing."""
         ends = sorted(
-            ((j.finish_time(), j.alloc) for j in self.running.values() if j.gtype == t and j.alloc is not None),
+            ((j.finish_time(), j.id, j.alloc) for j in self.running.values() if j.gtype == t and j.alloc is not None),
             key=lambda pair: pair[0],
         )
         min_stall = self.min_stall(job)
         released: list[Allocation] = []
+        released_ids: set[int] = set()
         best = math.inf
         i = 0
         while i < len(ends):
@@ -163,13 +193,19 @@ class Simulator:
             if wait + min_stall + run >= best:
                 break
             while i < len(ends) and ends[i][0] == end_time:
-                released.append(ends[i][1])
+                released_ids.add(ends[i][1])
+                released.append(ends[i][2])
                 i += 1
-            gpus = self.cluster.peek_gpus_after(job.demand, t, released)
+            gpus = self.cluster.peek_gpu_ids_after(job.demand, t, released)
             if gpus is not None:
-                stall = self.network_delay if self.network_delay > 0.0 and gpus > 1 else 0.0
-                best = min(best, wait + stall + run)
-                if stall <= min_stall:
+                stall = self.network_delay if self.network_delay > 0.0 and len(gpus) > 1 else 0.0
+                if self.sharing_slowdown > 0.0:
+                    peers = max(len(self._gpu_jobs.get(gpu, set()) - released_ids) + 1 for gpu in gpus)
+                    est_run = run * self._sharing_factor(peers)
+                else:
+                    est_run = run
+                best = min(best, wait + stall + est_run)
+                if stall <= min_stall and est_run <= run:
                     break
         return best
 
@@ -196,29 +232,92 @@ class Simulator:
         if alloc is None:
             return False
         assert job.alloc is not None
-        job.remaining = job.remaining_at(self.now)
+        job.remaining = max(0.0, job.remaining_at(self.now))
+        old_gpus = self._unregister_alloc(job)
         self.cluster.release(job.alloc)
         job.migrations += 1
         job.version += 1
-        self._run_on(job, t, alloc, delay=cost)
+        new_gpus = self._run_on(job, t, alloc, delay=cost)
+        self._reschedule_peers(old_gpus - new_gpus)
         return True
 
-    def _run_on(self, job: Job, t: int, alloc: Allocation, delay: float) -> None:
+    def _sharing_factor(self, peers: int) -> float:
+        return 1.0 + self.sharing_slowdown * max(0, peers - 1)
+
+    def _effective_rate(self, job: Job) -> float:
+        assert job.gtype is not None and job.alloc is not None
+        solo = float(self.speeds.speed[job.profile, job.gtype])
+        if self.sharing_slowdown <= 0.0:
+            return solo
+        peers = max(len(self._gpu_jobs[gpu]) for gpu, _ in job.alloc)
+        return solo / self._sharing_factor(peers)
+
+    def _register_alloc(self, job: Job, alloc: Allocation) -> set[int]:
+        gpus = {gpu for gpu, _ in alloc}
+        shared = any(bool(self._gpu_jobs.get(gpu)) for gpu in gpus)
+        for gpu in gpus:
+            self._gpu_jobs.setdefault(gpu, set()).add(job.id)
+        if shared:
+            self.shared_gpu_placements += 1
+            if self.sharing_slowdown <= 0.0 and not self._warned_isolated_sharing:
+                self._warned_isolated_sharing = True
+                logger.warning(
+                    "Shared GPU placement treated as isolated (sharing_slowdown=0.0); "
+                    "pass sharing_slowdown > 0 to model same-GPU contention."
+                )
+        return gpus
+
+    def _unregister_alloc(self, job: Job) -> set[int]:
+        assert job.alloc is not None
+        gpus = {gpu for gpu, _ in job.alloc}
+        for gpu in gpus:
+            tenants = self._gpu_jobs.get(gpu)
+            if tenants is not None:
+                tenants.discard(job.id)
+                if not tenants:
+                    del self._gpu_jobs[gpu]
+        return gpus
+
+    def _reschedule_peers(self, gpus: set[int], exclude: int | None = None) -> None:
+        if self.sharing_slowdown <= 0.0:
+            return
+        peer_ids: set[int] = set()
+        for gpu in gpus:
+            peer_ids.update(self._gpu_jobs.get(gpu, ()))
+        if exclude is not None:
+            peer_ids.discard(exclude)
+        for peer_id in peer_ids:
+            peer = self.running[peer_id]
+            new_rate = self._effective_rate(peer)
+            if new_rate == peer.rate:
+                continue
+            peer.remaining = max(0.0, peer.remaining_at(self.now))
+            peer.anchor = max(peer.anchor, self.now)
+            peer.rate = new_rate
+            peer.version += 1
+            self._push(peer.finish_time(), FINISH, peer)
+
+    def _run_on(self, job: Job, t: int, alloc: Allocation, delay: float) -> set[int]:
+        gpus = self._register_alloc(job, alloc)
         # A single GPU has nothing to wait on. The default is 0, so this adds nothing to the
         # finish times of a run that did not ask for a stall.
-        if self.network_delay > 0.0 and len({gpu for gpu, _amount in alloc}) > 1:
+        if self.network_delay > 0.0 and len(gpus) > 1:
             delay += self.network_delay
         job.gtype, job.alloc = t, alloc
         job.anchor = self.now + delay
-        job.rate = float(self.speeds.speed[job.profile, t])
+        job.rate = self._effective_rate(job)
         self.running[job.id] = job
         self._push(job.finish_time(), FINISH, job)
+        self._reschedule_peers(gpus, exclude=job.id)
+        return gpus
 
     def _finish(self, job: Job) -> None:
         assert job.alloc is not None
         job.end = self.now
+        old_gpus = self._unregister_alloc(job)
         self.cluster.release(job.alloc)
         del self.running[job.id]
+        self._reschedule_peers(old_gpus)
         self._in_system -= 1
         self.finished.append(job)
 

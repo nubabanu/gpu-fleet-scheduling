@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Zuhal Karadavut
 
 """Rebuild data/speeds/gavel_throughputs.csv from the throughput file published with Gavel.

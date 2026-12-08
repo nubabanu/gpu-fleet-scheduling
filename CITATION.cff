@@ -13,7 +13,7 @@ authors:
     orcid: "https://orcid.org/0009-0008-0228-3282"
 repository-code: "https://github.com/zuhalsicim/gpu-fleet-scheduling"
 url: "https://zuhalsicimkaradavut.com/projects/gpu-fleet-scheduling/"
-license: MIT
+license: Apache-2.0
 keywords:
   - gpu-scheduling
   - discrete-event-simulation

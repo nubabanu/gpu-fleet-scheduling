@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Zuhal Karadavut
 
 """Download the tables of the Alibaba PAI GPU trace (cluster-trace-gpu-v2020) that this project reads.

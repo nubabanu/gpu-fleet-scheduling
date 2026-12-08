@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from fleetsim.cluster import Cluster
+from fleetsim.cluster import FULL, Cluster
 from fleetsim.policies import BlindFifo
 from fleetsim.simulator import Job, Simulator
 from fleetsim.speeds import single
@@ -50,12 +50,12 @@ def simulate_queue(
     lam: float,
     service: np.ndarray,
     servers: int,
-    percent_per_job: int = 100,
+    percent_per_job: int = FULL,
     seed: int = 0,
 ) -> dict[str, float]:
     """Run the fleet simulator as a plain queue: one GPU type, one job per arrival, strict FIFO.
 
-    `percent_per_job` < 100 lets several jobs share one GPU (the sharing code path): 4 GPUs with jobs of
+    `percent_per_job` below FULL lets several jobs share one GPU (the sharing code path): 4 GPUs with jobs of
     50% behave as 8 servers.
     """
     rng = np.random.default_rng(seed)

@@ -19,22 +19,23 @@ from typing import Any
 
 import numpy as np
 
+from fleetsim.cluster import FULL
 from fleetsim.queueing import mg1_wait, mmc_wait, simulate_queue
 
 MEAN_SERVICE = 100.0
 
 # name, servers (GPUs), percent of a GPU per job, utilisation, service distribution
 CASES = [
-    ("M/M/1", 1, 100, 0.5, "exp"),
-    ("M/M/4", 4, 100, 0.8, "exp"),
-    ("M/M/16", 16, 100, 0.9, "exp"),
+    ("M/M/1", 1, FULL, 0.5, "exp"),
+    ("M/M/4", 4, FULL, 0.8, "exp"),
+    ("M/M/16", 16, FULL, 0.9, "exp"),
     ("M/M/8 as 4 GPUs shared by two", 4, 50, 0.8, "exp"),
-    ("M/D/1", 1, 100, 0.7, "det"),
+    ("M/D/1", 1, FULL, 0.7, "det"),
 ]
 
 
 def theory(servers: int, percent: int, rho: float, dist: str) -> tuple[float, float]:
-    c = servers * 100 // percent  # jobs that fit at once
+    c = servers * FULL // percent  # jobs that fit at once
     lam = rho * c / MEAN_SERVICE
     if dist == "det":
         return lam, mg1_wait(lam, MEAN_SERVICE, MEAN_SERVICE**2)

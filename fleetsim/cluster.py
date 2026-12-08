@@ -25,15 +25,20 @@ Allocation = list[tuple[int, int]]  # [(gpu id, percent taken), ...]
 FULL = 100
 
 
+def ceil_gpus(percent: int) -> int:
+    """How many whole GPUs `percent` of one GPU rounds up to."""
+    return -(-percent // FULL)
+
+
 @cache
 def total(demand: Demand) -> int:
     """Capacity a demand takes, in percent, counting instances above one GPU as whole GPUs."""
-    return sum(n * (FULL * -(-p // FULL) if p >= FULL else p) for n, p in demand)
+    return sum(n * (FULL * ceil_gpus(p) if p >= FULL else p) for n, p in demand)
 
 
 @cache
 def whole_gpus(demand: Demand) -> int:
-    return sum(n * -(-p // FULL) for n, p in demand if p >= FULL)
+    return sum(n * ceil_gpus(p) for n, p in demand if p >= FULL)
 
 
 class Cluster:
@@ -63,7 +68,7 @@ class Cluster:
         alloc: Allocation = []
         for n, p in demand:
             if p >= FULL:
-                for _ in range(n * -(-p // FULL)):
+                for _ in range(n * ceil_gpus(p)):
                     gpu = next(iter(self.whole[t]))
                     self._take(gpu, FULL)
                     alloc.append((gpu, FULL))

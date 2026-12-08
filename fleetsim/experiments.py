@@ -27,13 +27,13 @@ import numpy as np
 import pandas as pd
 
 from fleetsim import speeds as speed_tables
-from fleetsim.cluster import Cluster
+from fleetsim.cluster import FULL, Cluster
 from fleetsim.metrics import summarize
 from fleetsim.policies import POLICIES, Migrating
 from fleetsim.simulator import Job, Policy, Simulator
 from fleetsim.speeds import GPU_TYPES, SpeedTable
 from fleetsim.stats import paired_change
-from fleetsim.trace import PROCESSED, SAMPLE, load_fleet, load_jobs, parse_demand
+from fleetsim.trace import PROCESSED, SAMPLE, load_fleet, load_jobs, parse_demand, sample_window
 
 DAY = 86400.0
 SAMPLE_EVERY = 600.0
@@ -154,8 +154,8 @@ _TABLES: dict[bool, pd.DataFrame] = {}
 def window_for(scenario: Scenario) -> tuple[float, float, float]:
     """(warm-up start, measured start, measured end) in trace seconds."""
     if scenario.sample:
-        start = 40 * DAY
-        return start, start + 3600, start + 6 * 3600
+        start, end = sample_window()
+        return start, start + 3600.0, end
     warm = (12 + 6 * scenario.seed) * DAY
     return warm, warm + DAY, warm + 3 * DAY
 
@@ -186,12 +186,12 @@ def build(scenario: Scenario) -> tuple[list[int], SpeedTable, list[Job], tuple[f
         profile = choices[int(u * len(choices))]
         demand = parse_demand(row.demand)
         if not scenario.sharing:
-            demand = tuple((n, max(p, 100)) for n, p in demand)
+            demand = tuple((n, max(p, FULL)) for n, p in demand)
         pinned = type_index[row.pinned] if row.pinned else None
         work = row.duration * speeds.speed[profile, type_index[row.ran_on]]
         job = Job(i, row.submit, work, demand, profile, pinned, measured=row.submit >= t0)
         limit = fleet[pinned] if pinned is not None else max(fleet)
-        if job.size <= limit * 100:  # a job larger than its biggest allowed type could never start
+        if job.size <= limit * FULL:  # a job larger than its biggest allowed type could never start
             jobs.append(job)
     return fleet, speeds, jobs, (t0, t1)
 

@@ -166,6 +166,12 @@ def load_fleet(path: Path = FLEET) -> list[int]:
     return [int(fleet[t]) for t in GPU_TYPES]
 
 
+def sample_window() -> tuple[float, float]:
+    """Start and end, in trace seconds, of the committed six-hour sample."""
+    start = 40 * 86400.0
+    return start, start + 6 * 3600.0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Build data/processed/jobs.csv.gz and recurring.csv.gz from the raw trace tables."
@@ -184,8 +190,8 @@ def main() -> None:
     print(f"{len(recurring)} runs of {recurring.key.nunique()} repeated keys -> {RECURRING}")
     if args.sample:
         # Six hours of one day, every job: small enough to commit (CC BY 4.0), big enough for a smoke run.
-        start = 40 * 86400
-        sample = jobs[(jobs.submit >= start) & (jobs.submit < start + 6 * 3600)]
+        start, end = sample_window()
+        sample = jobs[(jobs.submit >= start) & (jobs.submit < end)]
         sample.to_csv(SAMPLE, index=False, float_format="%.1f")
         print(f"{len(sample)} jobs -> {SAMPLE}")
         # Every run of a fixed random choice of keys: enough for the calibration's smoke run.
